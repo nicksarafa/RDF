@@ -2306,9 +2306,10 @@ class Organism {
           if (taught >= 3) break;
         }
         if (taught > 0) {
-          // visual: expanding ring of "words" (colored arcs)
           particles.push({ x: this.x, y: this.y, vx: 0, vy: 0, life: 1, decay: 0.02, size: range * 0.3, hue: (this.hue + 60) % 360 });
           triggerNarrative('language', `A word is spoken. ${taught} minds understand for the first time.`);
+          // cultural acceleration: if taught 3+, the knowledge is going viral
+          if (taught >= 3) triggerNarrative('cultural_explosion', 'Knowledge cascades. Cultural evolution outpaces the genome.');
         }
       }
     }
