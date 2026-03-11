@@ -1778,6 +1778,17 @@ class Organism {
             }
           }
         }
+        // endosymbiosis: rare event where predator absorbs prey's traits entirely
+        if (has(this.traits, 'symbiosis') > 0.3 && Math.random() < 0.01) {
+          for (const [trait, val] of Object.entries(nearest.traits)) {
+            if (val > 0 && (!this.traits[trait] || this.traits[trait] < val)) {
+              this.traits[trait] = val;
+            }
+          }
+          this.maxEnergy = TIER_CONFIG[this.tier].baseEnergy + calcComplexity(this.traits) * (5 + this.tier * 3);
+          spawnParticles(this.x, this.y, 180, 15, 1.5);
+          triggerNarrative('endosymbiosis', 'The predator does not merely eat. It absorbs. Two genomes become one.');
+        }
         nearest.die();
       }
     } else {
