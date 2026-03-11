@@ -2421,6 +2421,20 @@ class Organism {
         // arms race escalation: predator capabilities outpacing prey defenses
         if (has(this.traits, 'vision') > 2 || has(this.traits, 'speed') > 2) {
           armsRaceEscalations++;
+          // Counter-adaptation: surviving prey near the kill learn from the death
+          for (const witness of prey) {
+            if (!witness.alive || witness === nearest) continue;
+            if (dist2(witness, nearest) < 100) {
+              // Witness boosts defensive traits in response
+              if (has(this.traits, 'speed') > has(witness.traits, 'armor')) {
+                witness.traits['armor'] = (witness.traits['armor'] || 0) + 0.1;
+              }
+              if (has(this.traits, 'vision') > has(witness.traits, 'camo')) {
+                witness.traits['camo'] = (witness.traits['camo'] || 0) + 0.1;
+              }
+              witness.lastMutationAge = witness.age; // Red Queen reset
+            }
+          }
         }
       }
     } else {
