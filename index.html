@@ -1420,6 +1420,7 @@ class Organism {
     this.huntMemX = rand(0, W); this.huntMemY = rand(0, H);
     this.homeX = x; this.homeY = y; this.homeTime = 0;
     this.stressLevel = 0; // accumulated stress for phenotypic plasticity
+    this.immuneMemory = 0; // adaptive immunity against parasites
     this.birthQuadrant = getQuadrant(x, y); // niche partitioning: remember birth zone
     this.nicheChangeFrame = -1; // frame when organism entered a new quadrant (for adaptive radiation)
   }
@@ -1809,10 +1810,13 @@ class Organism {
         if (dist2(this, host) < 30 + parasiteStr * 10) {
           const drain = 0.03 * parasiteStr * dt;
           const stolen = Math.min(drain, host.energy * 0.05);
-          host.energy -= stolen;
-          this.energy = Math.min(this.energy + stolen * 1.2, this.maxEnergy); // parasites are efficient
+          // immune response: hosts build resistance over repeated parasitism
+          const immunity = host.immuneMemory || 0;
+          const effectiveStolen = stolen * Math.max(0.1, 1 - immunity);
+          host.energy -= effectiveStolen;
+          host.immuneMemory = Math.min((host.immuneMemory || 0) + 0.01, 0.9);
+          this.energy = Math.min(this.energy + effectiveStolen * 1.2, this.maxEnergy);
           if (has(this.traits, 'mimic')) {
-            // mimicry makes parasite harder to detect — blend toward host hue
             this.hue = this.hue * 0.99 + host.hue * 0.01;
           }
           break;
