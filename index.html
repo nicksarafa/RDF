@@ -1719,6 +1719,34 @@ class Organism {
       this.vy += f.y * flowStr * dt;
     }
 
+    // pheromone trail following: organisms with memory sense chemical corridors
+    if (has(this.traits, 'memory') > 0.2 && Math.random() < 0.15) {
+      const gx = ((Math.floor(this.x / GRID) % cols) + cols) % cols;
+      const gy = ((Math.floor(this.y / GRID) % rows) + rows) % rows;
+      let bestStr = 0, bestDx = 0, bestDy = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = ((gx + dx) % cols + cols) % cols;
+          const ny = ((gy + dy) % rows + rows) % rows;
+          const nIdx = ny * cols + nx;
+          const s = pheromoneStrength[nIdx];
+          // prefer trails from same tier (same-species corridors)
+          const tierMatch = pheromoneTier[nIdx] === this.tier ? 1.5 : 0.5;
+          const weighted = s * tierMatch;
+          if (weighted > bestStr) {
+            bestStr = weighted; bestDx = dx; bestDy = dy;
+          }
+        }
+      }
+      if (bestStr > 0.5) {
+        const trailForce = 0.3 * has(this.traits, 'memory');
+        const len = Math.hypot(bestDx, bestDy) || 1;
+        this.vx += (bestDx / len) * trailForce * dt;
+        this.vy += (bestDy / len) * trailForce * dt;
+      }
+    }
+
     if (this.tier === 0) {
       this.wanderAngle += rand(-0.2, 0.2) * dt;
       this.vx += Math.cos(this.wanderAngle) * 0.1 * dt;
@@ -1762,8 +1790,10 @@ class Organism {
 
     this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy) * (1 + has(this.traits, 'mimic') * 0.08);
 
-    const reprThresh = deathSpiralActive ? 0.5 : (0.75 - this.tier * 0.02);
-    const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005) * seasonBlend.reproMult;
+    // r/K selection: crowded populations shift to K-strategy (fewer, fitter offspring)
+    const popPressure = Math.min(tiers[this.tier].length / cfg.maxPop, 1);
+    const reprThresh = deathSpiralActive ? 0.5 : (0.75 - this.tier * 0.02 + popPressure * 0.15);
+    const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005) * seasonBlend.reproMult * (1 - popPressure * 0.4);
     const effectiveMaxPop = (trophicCascadeActive && this.tier === trophicCascadePreyTier) ? cfg.maxPop * 3 : cfg.maxPop;
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < effectiveMaxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
@@ -3971,6 +4001,8 @@ function frame(time) {
   drawTrophicCascadeEffects();
   drawInspirationFields();
   drawWebStructures();
+  decayPheromoneGrid();
+  drawPheromoneTrails();
   spontaneousGrowth(gameTime);
   ensurePopulation();
 
