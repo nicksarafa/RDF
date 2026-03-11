@@ -4766,7 +4766,13 @@ function frame(time) {
   }
 
   const bgAlpha = 0.12 + highestTier * 0.004;
-  ctx.fillStyle = 'rgba(6, 10, 16, ' + bgAlpha + ')';
+  // Trophic balance breathing: background shifts between warm (producer-heavy) and cool (predator-heavy)
+  const producers = tiers[0].length + tiers[1].length;
+  const predators = tiers.slice(2).reduce((s, t) => s + t.length, 0);
+  const trophicRatio = producers > 0 ? predators / producers : 0;
+  const breathR = Math.round(6 + Math.min(trophicRatio * 4, 8)); // more predators = slightly warmer
+  const breathB = Math.round(16 + Math.max(0, (1 - trophicRatio) * 6)); // more producers = slightly cooler/bluer
+  ctx.fillStyle = `rgba(${breathR}, 10, ${breathB}, ${bgAlpha})`;
   ctx.fillRect(0, 0, W, H);
 
   updateFlow(gameTime);
