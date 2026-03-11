@@ -1157,6 +1157,81 @@ function nutrientAt(x, y, t) {
   return Math.min(n, 1);
 }
 
+// ── ECOLOGICAL NICHE PARTITIONING ────────────────
+// Four quadrants with distinct environmental pressures
+// TL: high nutrients (1.5x spawn) - favors fast reproducers
+// TR: low nutrients (0.7x) but safe (0.5x predation) - favors efficiency
+// BL: harsh (1.2x drain) but nutrient-rich (1.3x) - favors armor/regen
+// BR: normal but cooperation bonus (2x) - favors social traits
+
+function getQuadrant(x, y) {
+  const qx = x < W / 2 ? 0 : 1;
+  const qy = y < H / 2 ? 0 : 1;
+  return qy * 2 + qx; // 0=TL, 1=TR, 2=BL, 3=BR
+}
+
+function nicheNutrientMult(quadrant) {
+  // Multiplier for nutrient absorption
+  if (quadrant === 0) return 1.5; // TL: high nutrients
+  if (quadrant === 1) return 0.7; // TR: low nutrients
+  if (quadrant === 2) return 1.3; // BL: nutrient-rich
+  return 1.0; // BR: normal
+}
+
+function nicheDrainMult(quadrant) {
+  // Multiplier for energy drain
+  if (quadrant === 2) return 1.2; // BL: harsh
+  return 1.0;
+}
+
+function nichePredationMult(quadrant) {
+  // Multiplier for predation damage taken
+  if (quadrant === 1) return 0.5; // TR: safe
+  return 1.0;
+}
+
+function nicheCoopMult(quadrant) {
+  // Multiplier for cooperative energy bonus
+  if (quadrant === 3) return 2.0; // BR: cooperation bonus
+  return 1.0;
+}
+
+const NICHE_COLORS = [
+  'rgba(80, 200, 80, 0.025)',   // TL: green tint (nutrients)
+  'rgba(80, 130, 220, 0.025)',  // TR: blue tint (safety)
+  'rgba(220, 100, 50, 0.025)',  // BL: red/orange tint (harsh)
+  'rgba(200, 180, 60, 0.025)',  // BR: yellow tint (cooperation)
+];
+
+const NICHE_BORDER_COLORS = [
+  'rgba(80, 200, 80, 0.08)',
+  'rgba(80, 130, 220, 0.08)',
+  'rgba(220, 100, 50, 0.08)',
+  'rgba(200, 180, 60, 0.08)',
+];
+
+function drawNicheZones() {
+  const hw = W / 2, hh = H / 2;
+  const positions = [[0, 0], [hw, 0], [0, hh], [hw, hh]];
+  for (let i = 0; i < 4; i++) {
+    const [px, py] = positions[i];
+    // Subtle fill tint
+    ctx.fillStyle = NICHE_COLORS[i];
+    ctx.fillRect(px, py, hw, hh);
+    // Faint border along quadrant edges
+    ctx.strokeStyle = NICHE_BORDER_COLORS[i];
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, hw - 1, hh - 1);
+  }
+  // Draw center crosshair lines
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(hw, 0); ctx.lineTo(hw, H);
+  ctx.moveTo(0, hh); ctx.lineTo(W, hh);
+  ctx.stroke();
+}
+
 // ── UTILS ────────────────────────────────────────
 const rand = (a, b) => Math.random() * (b - a) + a;
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -1317,6 +1392,8 @@ class Organism {
     this.huntMemX = rand(0, W); this.huntMemY = rand(0, H);
     this.homeX = x; this.homeY = y; this.homeTime = 0;
     this.stressLevel = 0; // accumulated stress for phenotypic plasticity
+    this.birthQuadrant = getQuadrant(x, y); // niche partitioning: remember birth zone
+    this.nicheChangeFrame = -1; // frame when organism entered a new quadrant (for adaptive radiation)
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -1358,14 +1435,20 @@ class Organism {
       const simplicityPenalty = Math.max(0, 3 - complexity) * 0.5;
       drainMult += extinctionPulseIntensity * simplicityPenalty;
     }
-    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * seasonBlend.drainMult * dt;
+    const nicheQ = getQuadrant(this.x, this.y);
+    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * seasonBlend.drainMult * nicheDrainMult(nicheQ) * dt;
+
+    // Adaptive radiation: detect quadrant change from birth zone
+    if (nicheQ !== this.birthQuadrant && this.nicheChangeFrame < 0) {
+      this.nicheChangeFrame = gameTime * 60; // approximate frame count
+    }
     if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
     this.energy += (seasonBlend.energyMult - 1) * 0.03 * dt; // seasonal energy bonus/penalty
 
     if (this.tier === 0) {
       const n = nutrientAt(this.x, this.y, t);
       const rootBonus = 1 + has(this.traits, 'root') * 0.4;
-      { const _nG = (0.25 + n * 0.7) * rootBonus * seasonBlend.nutrientMult * milestoneBuffs.nutrient * dt; this.energy += _nG; energyFromNutrients += _nG; }
+      { const _nG = (0.25 + n * 0.7) * rootBonus * seasonBlend.nutrientMult * milestoneBuffs.nutrient * nicheNutrientMult(nicheQ) * dt; this.energy += _nG; energyFromNutrients += _nG; }
       if (has(this.traits, 'symbiosis') && Math.random() < 0.005) {
         for (const o of tiers[0]) {
           if (o !== this && o.alive && dist2(this, o) < 40 && o.energy < o.maxEnergy * 0.4) {
@@ -1658,7 +1741,7 @@ class Organism {
       for (const o of tiers[this.tier]) {
         if (o !== this && o.alive && dist2(this, o) < 50 + this.tier * 10) nearby++;
       }
-      if (nearby > 0) this.energy += 0.015 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * dt;
+      if (nearby > 0) this.energy += 0.015 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * nicheCoopMult(getQuadrant(this.x, this.y)) * dt;
       // quorum sensing: groups above threshold unlock collective behaviors
       if (nearby >= 5 && has(this.traits, 'signal')) {
         // quorum achieved: boost mutation rate, reduce evil tax, increase merge range
@@ -2816,6 +2899,20 @@ function updateSymbiosis(dt) {
         const share = 0.02;
         partner.energy = Math.min(partner.energy + share, partner.maxEnergy);
         o.energy -= share * 0.5; // net positive for the pair
+      }
+      // co-evolution: symbiotic pairs slowly share their strongest traits
+      if (Math.random() < 0.001) {
+        const oTraits = Object.entries(o.traits).filter(([,v]) => v > 0.5);
+        const pTraits = Object.entries(partner.traits).filter(([,v]) => v > 0.5);
+        if (oTraits.length > 0) {
+          const [t, v] = oTraits[Math.floor(Math.random() * oTraits.length)];
+          if (!has(partner.traits, t)) partner.traits[t] = Math.min(v * 0.3, 1);
+        }
+        if (pTraits.length > 0) {
+          const [t, v] = pTraits[Math.floor(Math.random() * pTraits.length)];
+          if (!has(o.traits, t)) o.traits[t] = Math.min(v * 0.3, 1);
+        }
+        triggerNarrative('coevolution', 'Symbiotic partners reshape each other. The pair becomes more than the sum.');
       }
     }
   }
