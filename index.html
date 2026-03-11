@@ -322,6 +322,99 @@ const popHistory = [];
 for (let i = 0; i < 8; i++) popHistory.push([]);
 let popHistoryTimer = 0;
 
+// ── SEASONS & GEOLOGICAL TIME ───────────────────
+const SEASON_DURATION = 15; // seconds per season (60s full cycle)
+const SEASONS = [
+  { name: 'Spring', nutrientMult: 1.3, reproMult: 1.4, energyMult: 1.0, hue: 120, desc: 'life stirs' },
+  { name: 'Summer', nutrientMult: 1.0, reproMult: 1.0, energyMult: 1.2, hue: 45, desc: 'abundance' },
+  { name: 'Autumn', nutrientMult: 0.7, reproMult: 0.8, energyMult: 0.9, hue: 25, desc: 'the harvest' },
+  { name: 'Winter', nutrientMult: 0.4, reproMult: 0.5, energyMult: 0.7, hue: 220, desc: 'only the fit survive' }
+];
+let currentSeasonIndex = 0;
+let seasonTimer = 0;
+let seasonTransition = 0; // 0-1 for visual blending
+let seasonCycleCount = 0;
+
+function getCurrentSeason() { return SEASONS[currentSeasonIndex]; }
+
+function updateSeasons(dt) {
+  seasonTimer += dt / 60;
+  seasonTransition = Math.min(seasonTimer / 2, 1); // 2 second visual transition
+  if (seasonTimer >= SEASON_DURATION) {
+    seasonTimer = 0;
+    seasonTransition = 0;
+    currentSeasonIndex = (currentSeasonIndex + 1) % 4;
+    if (currentSeasonIndex === 0) seasonCycleCount++;
+    const s = SEASONS[currentSeasonIndex];
+    showEventNotification(s.name, s.desc);
+    if (currentSeasonIndex === 3) triggerNarrative('first_winter', 'The first winter. The substrate cools. Complexity is tested.');
+    if (seasonCycleCount === 4) triggerNarrative('full_year', 'A geological age passes. The fittest bloodlines endure.');
+  }
+}
+
+// ── CATASTROPHIC EVENTS ─────────────────────────
+const CATACLYSMS = [
+  { name: 'Meteor Impact', sub: 'mass extinction event', duration: 5,
+    effect(o, intensity) { if (o.tier < 3 && Math.random() < 0.008 * intensity) o.energy -= o.maxEnergy * 0.3; }},
+  { name: 'Toxic Bloom', sub: 'biochemical cascade', duration: 8,
+    effect(o, intensity) { if (!has(o.traits, 'toxin')) o.energy -= 0.15 * intensity; }},
+  { name: 'Solar Flare', sub: 'electromagnetic storm', duration: 4,
+    effect(o, intensity) { o.energy -= 0.05 * intensity; if (has(o.traits, 'biolum')) o.energy += 0.1 * intensity; }},
+  { name: 'Migration Wave', sub: 'continental drift', duration: 6,
+    effect(o) { o.vx += (Math.random() - 0.5) * 3; o.vy += (Math.random() - 0.5) * 3; }},
+  { name: 'Oxygen Crisis', sub: 'atmospheric shift', duration: 7,
+    effect(o, intensity) { if (o.tier <= 1) o.energy -= 0.2 * intensity; else o.energy += 0.05 * intensity; }},
+];
+let activeCataclysm = null;
+let cataclysmTimer = 0;
+let cataclysmIntensity = 0;
+let cataclysmCooldown = 30; // seconds before first possible event
+
+function updateCataclysms(dt) {
+  cataclysmCooldown -= dt / 60;
+  if (activeCataclysm) {
+    cataclysmTimer -= dt / 60;
+    cataclysmIntensity = Math.min(cataclysmTimer / activeCataclysm.duration, 0.5) * 2;
+    if (cataclysmTimer <= 0) {
+      activeCataclysm = null;
+      cataclysmIntensity = 0;
+    } else {
+      for (let tier = 0; tier < tiers.length; tier++) {
+        for (const o of tiers[tier]) {
+          if (o.alive) activeCataclysm.effect(o, cataclysmIntensity);
+        }
+      }
+    }
+  } else if (cataclysmCooldown <= 0 && Math.random() < 0.0003) {
+    // roughly every ~55 seconds on average
+    activeCataclysm = CATACLYSMS[Math.random() * CATACLYSMS.length | 0];
+    cataclysmTimer = activeCataclysm.duration;
+    cataclysmIntensity = 1;
+    cataclysmCooldown = 20;
+    showEventNotification(activeCataclysm.name, activeCataclysm.sub);
+    triggerNarrative('first_cataclysm', 'The universe tests its creation. Only complexity endures.');
+  }
+}
+
+function showEventNotification(name, sub) {
+  const el = document.getElementById('event-notification');
+  el.querySelector('.event-name').textContent = name;
+  el.querySelector('.event-sub').textContent = sub;
+  el.style.opacity = '1';
+  setTimeout(() => el.style.opacity = '0', 4000);
+}
+
+function drawSeasonalTint() {
+  const s = getCurrentSeason();
+  const alpha = 0.015 * seasonTransition;
+  ctx.fillStyle = `hsla(${s.hue}, 40%, 30%, ${alpha})`;
+  ctx.fillRect(0, 0, W, H);
+  if (activeCataclysm && cataclysmIntensity > 0) {
+    ctx.fillStyle = `rgba(255, 60, 20, ${0.03 * cataclysmIntensity})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
 // ── LINEAGE TRACKING ────────────────────────────
 let nextLineageId = 1;
 const lineageCounts = new Map(); // lineageId -> living member count
@@ -773,13 +866,13 @@ class Organism {
       const simplicityPenalty = Math.max(0, 3 - complexity) * 0.5;
       drainMult += extinctionPulseIntensity * simplicityPenalty;
     }
-    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * dt;
+    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * (2 - getCurrentSeason().energyMult) * dt;
     if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
 
     if (this.tier === 0) {
       const n = nutrientAt(this.x, this.y, t);
       const rootBonus = 1 + has(this.traits, 'root') * 0.4;
-      this.energy += (0.25 + n * 0.7) * rootBonus * dt;
+      this.energy += (0.25 + n * 0.7) * rootBonus * getCurrentSeason().nutrientMult * dt;
       if (has(this.traits, 'symbiosis') && Math.random() < 0.005) {
         for (const o of tiers[0]) {
           if (o !== this && o.alive && dist2(this, o) < 40 && o.energy < o.maxEnergy * 0.4) {
@@ -859,7 +952,7 @@ class Organism {
     this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy);
 
     const reprThresh = deathSpiralActive ? 0.5 : (0.75 - this.tier * 0.02);
-    const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005);
+    const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005) * getCurrentSeason().reproMult;
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < cfg.maxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
       let mutationRate = 0.25 + this.tier * 0.03;
@@ -1521,10 +1614,17 @@ function updateTooltip() {
   else if (energyPct > 30) barColor = 'hsla(40, 60%, 55%, 0.8)';
   else barColor = 'hsla(0, 60%, 50%, 0.8)';
 
+  const lineageMembers = lineageCounts.get(best.lineageId) || 1;
+  let lineageExtra = '';
+  if (best.parentLineages) {
+    lineageExtra = ' <span style="opacity:0.4">(from #' + best.parentLineages.join('+#') + ')</span>';
+  }
+
   tooltipEl.innerHTML =
     '<div class="tt-tier">' + cfg.label + '</div>' +
     '<div class="tt-complexity">complexity ' + complexity.toFixed(1) + '</div>' +
     '<div class="tt-traits">' + (traitsHtml || '<span class="tt-trait" style="opacity:0.3">none</span>') + '</div>' +
+    '<div style="font-size:9px;color:rgba(255,255,255,0.35);margin-bottom:6px">lineage #' + best.lineageId + ' \u00B7 ' + lineageMembers + ' living' + lineageExtra + '</div>' +
     '<div class="tt-bar-bg"><div class="tt-bar-fill" style="width:' + energyPct + '%;background:' + barColor + '"></div></div>';
 
   let tx = mouseX + 16;
@@ -1628,6 +1728,13 @@ function updateStats(dt) {
   }
   if (oldestId < Infinity) {
     parts.push('<span style="color:rgba(255,255,255,0.2)">oldest: #' + oldestId + '</span>');
+  }
+
+  // season indicator
+  const s = getCurrentSeason();
+  parts.push('<span style="color:hsla(' + s.hue + ',35%,55%,0.35)">' + s.name.toLowerCase() + (seasonCycleCount > 0 ? ' · age ' + seasonCycleCount : '') + '</span>');
+  if (activeCataclysm) {
+    parts.push('<span style="color:rgba(255,80,40,0.5)">' + activeCataclysm.name.toLowerCase() + '</span>');
   }
 
   statsEl.innerHTML = parts.join('');
@@ -2434,6 +2541,8 @@ function frame(time) {
   ctx.fillStyle = 'rgba(6, 10, 16, ' + bgAlpha + ')';
   ctx.fillRect(0, 0, W, H);
 
+  updateSeasons(dt);
+  updateCataclysms(dt);
   updateFlow(gameTime);
   updateExtinctionPulse(dt);
   updateInspirationFields(dt);
@@ -2445,6 +2554,7 @@ function frame(time) {
   updateEschatonEffects(dt);
   checkDeathSpiral(dt);
   drawBackground(gameTime);
+  drawSeasonalTint();
   drawEschatonBackground();
   drawExtinctionPulse();
   drawInspirationFields();
