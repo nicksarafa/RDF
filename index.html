@@ -3669,7 +3669,16 @@ function updateSymbiosis(dt) {
     for (const o of tiers[tier]) {
       if (!o.alive || !o.symbioticPartner) continue;
       const partner = o.symbioticPartner;
-      if (!partner.alive) { o.symbioticPartner = null; continue; }
+      if (!partner.alive) {
+        o.symbioticPartner = null;
+        // Obligate mutualism collapse: losing a partner is traumatic
+        if (has(o.traits, 'symbiosis') > 1) {
+          o.energy *= 0.5; // severe energy loss
+          o.stressLevel += 3;
+          triggerNarrative('mutualism_collapse', 'The partner dies. The survivor forgets how to live alone.');
+        }
+        continue;
+      }
       // energy trickle from predator to prey
       if (o.energy > o.maxEnergy * 0.3) {
         const share = 0.02;
