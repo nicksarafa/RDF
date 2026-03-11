@@ -322,6 +322,67 @@ const popHistory = [];
 for (let i = 0; i < 8; i++) popHistory.push([]);
 let popHistoryTimer = 0;
 
+// ── FOOD WEB TRACKING ───────────────────────────
+const foodWebEdges = {};
+let foodWebVisible = false;
+let energyFromNutrients = 0;
+let energyFromPredation = 0;
+function recordPredation(prdT, pryT, eG) {
+  const k = prdT + '->' + pryT;
+  foodWebEdges[k] = (foodWebEdges[k] || 0) + 1;
+  energyFromPredation += eG;
+}
+function drawFoodWeb() {
+  if (!foodWebVisible) return;
+  const fw = 200, fh = 250, fx = W - fw - 16, fy = H - fh - 80;
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle = 'rgba(6,10,16,0.75)';
+  ctx.beginPath(); ctx.roundRect(fx,fy,fw,fh,6); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.font = '300 8px Helvetica Neue,sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.textAlign = 'left';
+  ctx.fillText('FOOD WEB  [W]', fx+8, fy+14);
+  const tp = [], at = []; let mp = 1;
+  for (let i=0;i<8;i++){const p=tiers[i].filter(o=>o.alive).length;tp.push(p);if(p>mp)mp=p;}
+  for (let i=0;i<8;i++){if(tp[i]>0||achieved.has(i))at.push(i);}
+  if(!at.length){ctx.restore();return;}
+  const iH=fh-60,iW=fw-60,np={};
+  for(let j=0;j<at.length;j++){const t=at[j],yf=at.length>1?j/(at.length-1):0.5;
+    np[t]={x:fx+fw/2+Math.sin(j*1.2)*(iW*0.25),y:fy+fh-28-yf*iH};}
+  let me=1;
+  for(const k in foodWebEdges)if(foodWebEdges[k]>me)me=foodWebEdges[k];
+  for(const k in foodWebEdges){
+    const s=k.split('->'),pt=+s[0],qt=+s[1],pp=np[pt],qp=np[qt];
+    if(!pp||!qp)continue;
+    const th=0.5+(foodWebEdges[k]/me)*3,ea=0.1+(foodWebEdges[k]/me)*0.4;
+    ctx.beginPath();ctx.moveTo(qp.x,qp.y);
+    ctx.quadraticCurveTo((qp.x+pp.x)/2+15,(qp.y+pp.y)/2,pp.x,pp.y);
+    const ph=(TIER_CONFIG[pt].hueRange[0]+TIER_CONFIG[pt].hueRange[1])/2;
+    ctx.strokeStyle=`hsla(${ph},50%,55%,${ea})`;ctx.lineWidth=th;ctx.stroke();
+  }
+  for(const t of at){
+    const p=np[t],pop=tp[t],r=3+(pop/mp)*8;
+    const hu=(TIER_CONFIG[t].hueRange[0]+TIER_CONFIG[t].hueRange[1])/2,na=pop>0?0.7:0.15;
+    const gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*2);
+    gr.addColorStop(0,`hsla(${hu},60%,55%,${na*0.3})`);
+    gr.addColorStop(1,`hsla(${hu},60%,55%,0)`);
+    ctx.beginPath();ctx.arc(p.x,p.y,r*2,0,Math.PI*2);ctx.fillStyle=gr;ctx.fill();
+    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
+    ctx.fillStyle=`hsla(${hu},55%,50%,${na})`;ctx.fill();
+    ctx.font='300 7px Helvetica Neue,sans-serif';
+    ctx.fillStyle=`rgba(255,255,255,${pop>0?0.4:0.12})`;ctx.textAlign='left';
+    ctx.fillText('T'+t+(pop>0?' ('+pop+')':''),p.x+r+3,p.y+3);
+  }
+  const tE=energyFromNutrients+energyFromPredation;
+  const ef=tE>0?(energyFromPredation/tE*100):0;
+  ctx.font='300 8px Helvetica Neue,sans-serif';
+  ctx.fillStyle='rgba(255,255,255,0.25)';ctx.textAlign='left';
+  ctx.fillText('predation energy: '+ef.toFixed(1)+'%',fx+8,fy+fh-8);
+  ctx.fillStyle='rgba(255,255,255,0.15)';
+  ctx.fillText('nutrient base: '+(100-ef).toFixed(1)+'%',fx+8,fy+fh-18);
+  ctx.restore();
+}
+
 // ── SEASONS & GEOLOGICAL TIME ───────────────────
 const SEASON_DURATION = 15; // seconds per season (60s full cycle)
 const SEASONS = [
@@ -813,6 +874,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'w' || e.key === 'W') { foodWebVisible = !foodWebVisible; }
   if (e.key === 'r' || e.key === 'R') {
     if (rainCooldown <= 0) {
       rainCooldown = RAIN_CD;
@@ -1171,7 +1233,7 @@ class Organism {
     if (this.tier === 0) {
       const n = nutrientAt(this.x, this.y, t);
       const rootBonus = 1 + has(this.traits, 'root') * 0.4;
-      this.energy += (0.25 + n * 0.7) * rootBonus * seasonBlend.nutrientMult * dt;
+      { const _nG = (0.25 + n * 0.7) * rootBonus * seasonBlend.nutrientMult * dt; this.energy += _nG; energyFromNutrients += _nG; }
       if (has(this.traits, 'symbiosis') && Math.random() < 0.005) {
         for (const o of tiers[0]) {
           if (o !== this && o.alive && dist2(this, o) < 40 && o.energy < o.maxEnergy * 0.4) {
@@ -1233,7 +1295,21 @@ class Organism {
 
     if (this.tier === 0 && has(this.traits, 'root') >= 2) {
       // rooted
-    } else if (!has(this.traits, 'flight')) {
+    } else if (has(this.traits, 'flight')) {
+      // migration: flying organisms seek nutrient-rich areas during winter
+      if (currentSeasonIndex === 3 && Math.random() < 0.02) {
+        // scan for better nutrients at a distant point
+        const scanX = rand(0, W), scanY = rand(0, H);
+        const here = nutrientAt(this.x, this.y, t);
+        const there = nutrientAt(scanX, scanY, t);
+        if (there > here + 0.2) {
+          const dx = scanX - this.x, dy = scanY - this.y;
+          const len = Math.hypot(dx, dy) || 1;
+          this.vx += (dx / len) * 2.5 * dt;
+          this.vy += (dy / len) * 2.5 * dt;
+        }
+      }
+    } else {
       const f = getFlow(this.x, this.y);
       const flowStr = this.tier === 0 ? 0.25 : 0.35;
       this.vx += f.x * flowStr * dt;
@@ -1331,7 +1407,9 @@ class Organism {
           return;
         }
         const eff = 0.55 + has(this.traits, 'efficiency') * 0.08;
-        this.energy = Math.min(this.energy + nearest.energy * eff, this.maxEnergy);
+        const _pG = nearest.energy * eff;
+        this.energy = Math.min(this.energy + _pG, this.maxEnergy);
+        recordPredation(this.tier, nearest.tier, _pG);
         this.huntMemX = nearest.x; this.huntMemY = nearest.y;
         if (this.tier === 1) triggerNarrative('first_hunt', 'The first predator. Complexity feeds on simplicity.');
         nearest.die();
@@ -1349,7 +1427,9 @@ class Organism {
               this.vx += (dx / len) * 1.2 * dt;
               this.vy += (dy / len) * 1.2 * dt;
               if (d < this.size + p.size) {
-                this.energy = Math.min(this.energy + p.energy * 0.4, this.maxEnergy);
+                const _dG = p.energy * 0.4;
+                this.energy = Math.min(this.energy + _dG, this.maxEnergy);
+                recordPredation(this.tier, p.tier, _dG);
                 p.die();
               }
               break;
@@ -3018,6 +3098,7 @@ function frame(time) {
 
   ctx.restore(); // end zoom transform
 
+  drawFoodWeb();
   updateStats(dt);
   updateTooltip();
   requestAnimationFrame(frame);
