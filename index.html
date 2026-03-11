@@ -337,6 +337,45 @@ function checkMilestones() {
   }
 }
 
+// ── ECOSYSTEM PHASES ─────────────────────────
+// Emergent macro-states that affect the whole ecosystem
+let ecosystemPhase = 'genesis';
+let phaseTimer = 0;
+
+function updateEcosystemPhase() {
+  let totalPop = 0, totalComp = 0;
+  for (let t = 0; t < tiers.length; t++) {
+    totalPop += tiers[t].length;
+    for (const o of tiers[t]) totalComp += o.complexity;
+  }
+  const avgComp = totalPop > 0 ? totalComp / totalPop : 0;
+  const speciesCount = typeof getSpeciesCount === 'function' ? getSpeciesCount() : 0;
+
+  let newPhase = ecosystemPhase;
+  if (totalPop < 30) newPhase = 'crisis';
+  else if (highestTier >= 6) newPhase = 'transcendence';
+  else if (speciesCount > 15 && avgComp > 5) newPhase = 'cambrian_explosion';
+  else if (activeCataclysm) newPhase = 'upheaval';
+  else if (avgComp > 8 && totalPop > 150) newPhase = 'golden_age';
+  else if (avgComp > 3) newPhase = 'diversification';
+  else if (totalPop > 100) newPhase = 'proliferation';
+  else newPhase = 'genesis';
+
+  if (newPhase !== ecosystemPhase) {
+    ecosystemPhase = newPhase;
+    phaseTimer = 0;
+    const phaseNames = {
+      genesis: 'Genesis', crisis: 'Crisis', proliferation: 'Proliferation',
+      diversification: 'Diversification', cambrian_explosion: 'Cambrian Explosion',
+      golden_age: 'Golden Age', upheaval: 'Upheaval', transcendence: 'Transcendence'
+    };
+    if (newPhase !== 'genesis' && newPhase !== 'upheaval') {
+      triggerNarrative('phase_' + newPhase, 'The ecosystem enters ' + phaseNames[newPhase] + '.');
+    }
+  }
+  phaseTimer += 1;
+}
+
 // ── ENDGAME STATE ─────────────────────────────
 let eschatonReached = false;
 let eschatonTime = 0; // time since eschaton was reached
@@ -2325,6 +2364,10 @@ function updateStats(dt) {
   if (activeCataclysm) {
     parts.push('<span style="color:rgba(255,80,40,0.5)">' + activeCataclysm.name.toLowerCase() + '</span>');
   }
+  // ecosystem phase
+  const phaseColors = { genesis: '180', crisis: '0', proliferation: '90', diversification: '200',
+    cambrian_explosion: '280', golden_age: '50', upheaval: '15', transcendence: '300' };
+  parts.push('<span style="color:hsla(' + (phaseColors[ecosystemPhase] || '180') + ',40%,55%,0.3)">' + ecosystemPhase.replace('_', ' ') + '</span>');
 
   statsEl.innerHTML = parts.join('');
 
@@ -3134,6 +3177,7 @@ function frame(time) {
   updateSeasons(dt);
   updateCataclysms(dt);
   checkMilestones();
+  updateEcosystemPhase();
   updateExtinctionPulse(dt);
   updateInspirationFields(dt);
   updateCulturalTransmission(dt);
