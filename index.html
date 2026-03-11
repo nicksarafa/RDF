@@ -392,10 +392,13 @@ const foodWebEdges = {};
 let foodWebVisible = false;
 let energyFromNutrients = 0;
 let energyFromPredation = 0;
-function recordPredation(prdT, pryT, eG) {
+function recordPredation(prdT, pryT, eG, predatorSpeciesTag) {
   const k = prdT + '->' + pryT;
   foodWebEdges[k] = (foodWebEdges[k] || 0) + 1;
   energyFromPredation += eG;
+  if (predatorSpeciesTag !== undefined) {
+    speciesPredationCount.set(predatorSpeciesTag, (speciesPredationCount.get(predatorSpeciesTag) || 0) + 1);
+  }
 }
 function drawFoodWeb() {
   if (!foodWebVisible) return;
@@ -577,6 +580,7 @@ function startCataclysm() {
   if (activeCataclysm) {
     showEventNotification(activeCataclysm.name, activeCataclysm.sub);
     triggerNarrative('first_cataclysm', 'The universe tests its creation. Only complexity endures.');
+    startResilienceTracking();
   }
 }
 
@@ -1162,6 +1166,7 @@ const wrap = (v, max) => ((v % max) + max) % max;
 const particles = [];
 const shockwaves = [];
 const predationFlashes = []; // { x1, y1, x2, y2, hue, life }
+const memorials = []; // { x, y, traits, hue, life, tier }
 
 function spawnParticles(x, y, hue, count, size) {
   for (let i = 0; i < count; i++) {
@@ -1196,6 +1201,11 @@ function updateParticles(dt) {
     predationFlashes[i].life -= 0.03 * dt;
     if (predationFlashes[i].life <= 0) predationFlashes.splice(i, 1);
   }
+  // memorial decay: complex minds fade slowly from the substrate
+  for (let i = memorials.length - 1; i >= 0; i--) {
+    memorials[i].life -= 0.002 * dt;
+    if (memorials[i].life <= 0) memorials.splice(i, 1);
+  }
 }
 
 function drawParticles() {
@@ -1220,6 +1230,42 @@ function drawParticles() {
     ctx.strokeStyle = `hsla(${f.hue}, 70%, 55%, ${f.life * 0.25})`;
     ctx.lineWidth = f.life * 1.5;
     ctx.stroke();
+  }
+}
+
+// ── DEATH MEMORIALS ─────────────────────────────
+function drawMemorials() {
+  const traitNames = Object.keys(TRAIT_DEFS);
+  for (const m of memorials) {
+    const alpha = m.life * 0.6;
+    const traitCount = traitNames.filter(t => m.traits[t] > 0.3).length;
+    const radius = 12 + m.tier * 4;
+    // each significant trait becomes a star in the constellation
+    let angle = 0;
+    const step = (Math.PI * 2) / Math.max(traitCount, 1);
+    for (const t of traitNames) {
+      if (m.traits[t] <= 0.3) continue;
+      const val = m.traits[t];
+      const sx = m.x + Math.cos(angle + gameTime * 0.1) * radius * val;
+      const sy = m.y + Math.sin(angle + gameTime * 0.1) * radius * val;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1 + val * 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${m.hue + angle * 30}, 50%, 75%, ${alpha * val})`;
+      ctx.fill();
+      // connect to center with faint line
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(sx, sy);
+      ctx.strokeStyle = `hsla(${m.hue}, 30%, 60%, ${alpha * 0.2})`;
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+      angle += step;
+    }
+    // center glow
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 2 + m.tier, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${m.hue}, 40%, 80%, ${alpha * 0.5})`;
+    ctx.fill();
   }
 }
 
@@ -1455,7 +1501,8 @@ class Organism {
 
     const reprThresh = deathSpiralActive ? 0.5 : (0.75 - this.tier * 0.02);
     const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005) * seasonBlend.reproMult;
-    if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < cfg.maxPop && Math.random() < reprChance) {
+    const effectiveMaxPop = (trophicCascadeActive && this.tier === trophicCascadePreyTier) ? cfg.maxPop * 3 : cfg.maxPop;
+    if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < effectiveMaxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
       let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult * milestoneBuffs.mutation;
       let predatorNearby = false;
@@ -1536,7 +1583,7 @@ class Organism {
         const eff = 0.55 + has(this.traits, 'efficiency') * 0.08;
         const _pG = nearest.energy * eff;
         this.energy = Math.min(this.energy + _pG, this.maxEnergy);
-        recordPredation(this.tier, nearest.tier, _pG);
+        recordPredation(this.tier, nearest.tier, _pG, this.speciesTag);
         this.huntMemX = nearest.x; this.huntMemY = nearest.y;
         predationFlashes.push({ x1: this.x, y1: this.y, x2: nearest.x, y2: nearest.y, hue: this.hue, life: 1 });
         if (this.tier === 1) triggerNarrative('first_hunt', 'The first predator. Complexity feeds on simplicity.');
@@ -1557,7 +1604,7 @@ class Organism {
               if (d < this.size + p.size) {
                 const _dG = p.energy * 0.4;
                 this.energy = Math.min(this.energy + _dG, this.maxEnergy);
-                recordPredation(this.tier, p.tier, _dG);
+                recordPredation(this.tier, p.tier, _dG, this.speciesTag);
                 p.die();
               }
               break;
@@ -1798,6 +1845,12 @@ class Organism {
     triggerNarrative('first_death', 'The first death. Energy returns to the substrate.');
     const particles_count = 3 + this.tier * 2;
     spawnParticles(this.x, this.y, this.hue, particles_count, 0.8);
+    // memorial: complex organisms leave a fading constellation
+    if (this.complexity >= 8) {
+      memorials.push({ x: this.x, y: this.y, traits: { ...this.traits }, hue: this.hue, life: 1, tier: this.tier });
+      if (memorials.length > 20) memorials.shift();
+      triggerNarrative('memorial', 'A complex mind fades. Its pattern lingers in the substrate.');
+    }
 
     if (this.tier > 0) {
       const feedTier = this.tier - 1;
@@ -2466,6 +2519,20 @@ function updateStats(dt) {
     }
   }
 
+  // keystone species indicator
+  if (keystoneSpeciesTag !== null && keystoneSpeciesName) {
+    const ksHue = speciesColor(keystoneSpeciesTag);
+    parts.push('<span style="color:hsla(' + ksHue + ',60%,60%,0.5)">\u2660 ' + keystoneSpeciesName + '</span>');
+  }
+  // resilience score
+  if (resilienceHistory.length > 0) {
+    const rColor = resilienceScore >= 70 ? '120,50%,55%' : (resilienceScore >= 40 ? '45,50%,55%' : '0,50%,55%');
+    parts.push('<span style="color:hsla(' + rColor + ',0.35)">resilience ' + resilienceScore + '</span>');
+  }
+  if (trophicCascadeActive) {
+    parts.push('<span style="color:rgba(220,50,30,0.55)">trophic cascade</span>');
+  }
+
   // season indicator
   const s = getCurrentSeason();
   parts.push('<span style="color:hsla(' + s.hue + ',35%,55%,0.35)">' + s.name.toLowerCase() + (seasonCycleCount > 0 ? ' · age ' + seasonCycleCount : '') + '</span>');
@@ -2580,7 +2647,10 @@ function updateExtinctionPulse(dt) {
   const pulseDuration = 3 + globalComplexity * 0.1;
   const cyclePos = extinctionPulseTimer % pulseInterval;
   if (cyclePos < pulseDuration && globalComplexity > 1.5) {
-    if (!extinctionPulseActive) triggerNarrative('first_extinction_pulse', 'The great dying. Only the complex survive.');
+    if (!extinctionPulseActive) {
+      triggerNarrative('first_extinction_pulse', 'The great dying. Only the complex survive.');
+      startResilienceTracking();
+    }
     extinctionPulseActive = true;
     extinctionPulseIntensity = Math.sin((cyclePos / pulseDuration) * Math.PI) * (0.3 + globalComplexity * 0.02);
   } else {
@@ -2931,6 +3001,161 @@ function drawEschatonGoldenTint() {
       ctx.fillStyle = 'hsla(45, 70%, 60%, ' + (fadeIn * 0.08) + ')';
       ctx.fill();
     }
+  }
+}
+
+// ── KEYSTONE SPECIES & TROPHIC CASCADE ───────────
+const speciesPredationCount = new Map();
+let keystoneSpeciesTag = null;
+let keystoneSpeciesName = '';
+let keystoneLastPos = { x: 0, y: 0 };
+let trophicCascadeActive = false;
+let trophicCascadeTimer = 0;
+let trophicCascadePreyTier = -1;
+const TROPHIC_CASCADE_DURATION = 5;
+const trophicCascadeShockwaves = [];
+
+function updateKeystoneSpecies() {
+  let bestTag = null, bestImpact = 0;
+  for (const [tag, info] of speciesRegistry) {
+    const predEvents = speciesPredationCount.get(tag) || 0;
+    const avgComp = info.totalComplexity / Math.max(info.count, 1);
+    const impact = info.count * avgComp * (1 + predEvents * 0.1);
+    if (impact > bestImpact) { bestImpact = impact; bestTag = tag; }
+  }
+  const prevTag = keystoneSpeciesTag;
+  if (bestTag !== null) {
+    keystoneSpeciesTag = bestTag;
+    const info = speciesRegistry.get(bestTag);
+    keystoneSpeciesName = info ? info.name : '';
+    for (let tier = 0; tier < tiers.length; tier++) {
+      for (const o of tiers[tier]) {
+        if (o.alive && o.speciesTag === bestTag) {
+          keystoneLastPos.x = o.x; keystoneLastPos.y = o.y;
+        }
+      }
+    }
+  }
+  if (prevTag !== null && prevTag !== keystoneSpeciesTag && !speciesRegistry.has(prevTag)) {
+    triggerTrophicCascade(prevTag);
+  }
+  if (keystoneSpeciesTag !== null && !speciesRegistry.has(keystoneSpeciesTag)) {
+    triggerTrophicCascade(keystoneSpeciesTag);
+    keystoneSpeciesTag = null; keystoneSpeciesName = '';
+  }
+}
+
+function triggerTrophicCascade(extinctTag) {
+  triggerNarrative('keystone_extinction', 'The pillar falls. The web unravels.');
+  let keystoneTier = -1;
+  for (const k in foodWebEdges) {
+    const parts = k.split('->');
+    if (foodWebEdges[k] > 0) keystoneTier = Math.max(keystoneTier, +parts[0]);
+  }
+  if (keystoneTier < 1) keystoneTier = Math.min(highestTier, 2);
+  trophicCascadeActive = true;
+  trophicCascadeTimer = TROPHIC_CASCADE_DURATION;
+  trophicCascadePreyTier = Math.max(0, keystoneTier - 1);
+  for (let i = 0; i < 3; i++) {
+    trophicCascadeShockwaves.push({
+      x: keystoneLastPos.x, y: keystoneLastPos.y,
+      r: 0, maxR: 300 + i * 100, life: 1
+    });
+  }
+  spawnParticles(keystoneLastPos.x, keystoneLastPos.y, 0, 30, 2);
+  startResilienceTracking();
+  setTimeout(() => {
+    triggerNarrative('trophic_cascade', 'Without the predator, the prey consumed everything. Without the prey, the substrate starved.');
+  }, 2500);
+}
+
+function updateTrophicCascade(dt) {
+  const dtSec = dt / 60;
+  if (trophicCascadeActive) {
+    trophicCascadeTimer -= dtSec;
+    if (trophicCascadeTimer > 0) {
+      if (trophicCascadePreyTier >= 0 && trophicCascadePreyTier < tiers.length) {
+        const origMax = TIER_CONFIG[trophicCascadePreyTier].maxPop;
+        if (tiers[trophicCascadePreyTier].length < origMax * 3 && Math.random() < 0.15) {
+          const alive = tiers[trophicCascadePreyTier].filter(o => o.alive);
+          if (alive.length > 0) {
+            const parent = alive[Math.random() * alive.length | 0];
+            const child = new Organism(trophicCascadePreyTier, parent.x + rand(-20, 20), parent.y + rand(-20, 20), mutate(parent.traits, 0.1), parent.lineageId);
+            child.energy = child.maxEnergy * 0.6;
+            tiers[trophicCascadePreyTier].push(child);
+          }
+        }
+        const victimTier = trophicCascadePreyTier - 1;
+        if (victimTier >= 0) {
+          for (const o of tiers[victimTier]) { if (o.alive) o.energy -= 0.08 * dt; }
+        }
+      }
+    } else {
+      trophicCascadeActive = false; trophicCascadePreyTier = -1;
+    }
+  }
+  for (let i = trophicCascadeShockwaves.length - 1; i >= 0; i--) {
+    const s = trophicCascadeShockwaves[i];
+    s.r += 2.5 * dt; s.life -= 0.008 * dt;
+    if (s.life <= 0 || s.r > s.maxR) trophicCascadeShockwaves.splice(i, 1);
+  }
+}
+
+function drawTrophicCascadeEffects() {
+  for (const s of trophicCascadeShockwaves) {
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(0, 70%, 50%, ${s.life * 0.25})`;
+    ctx.lineWidth = 3 * s.life; ctx.stroke();
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.95, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(15, 80%, 60%, ${s.life * 0.12})`;
+    ctx.lineWidth = 1.5 * s.life; ctx.stroke();
+  }
+  if (trophicCascadeActive) {
+    const pulse = Math.sin(gameTime * 6) * 0.5 + 0.5;
+    ctx.fillStyle = `rgba(180, 30, 20, ${0.02 * pulse})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ── ECOSYSTEM RESILIENCE SCORE ───────────────────
+let resilienceScore = 50;
+let preEventPopulation = 0;
+let resilienceTracking = false;
+let resilienceRecoveryFrames = 0;
+let resilienceTargetPop = 0;
+const resilienceHistory = [];
+const MAX_RESILIENCE_SAMPLES = 5;
+
+function startResilienceTracking() {
+  let totalPop = 0;
+  for (let t = 0; t < tiers.length; t++) totalPop += tiers[t].length;
+  if (totalPop < 20) return;
+  preEventPopulation = totalPop;
+  resilienceTargetPop = totalPop * 0.8;
+  resilienceTracking = true;
+  resilienceRecoveryFrames = 0;
+}
+
+function updateResilience(dt) {
+  if (!resilienceTracking) return;
+  resilienceRecoveryFrames++;
+  let totalPop = 0;
+  for (let t = 0; t < tiers.length; t++) totalPop += tiers[t].length;
+  if (totalPop >= resilienceTargetPop) {
+    resilienceHistory.push(resilienceRecoveryFrames);
+    if (resilienceHistory.length > MAX_RESILIENCE_SAMPLES) resilienceHistory.shift();
+    const avgFrames = resilienceHistory.reduce((a, b) => a + b, 0) / resilienceHistory.length;
+    const complexityBonus = Math.min(globalComplexity * 2, 20);
+    resilienceScore = Math.min(100, Math.max(0, Math.round(100 - avgFrames * 0.15 + complexityBonus)));
+    if (resilienceScore >= 75) triggerNarrative('high_resilience', 'The ecosystem bounces back. Complexity is antifragile.');
+    resilienceTracking = false;
+  }
+  if (resilienceRecoveryFrames > 1200) {
+    resilienceHistory.push(1200);
+    if (resilienceHistory.length > MAX_RESILIENCE_SAMPLES) resilienceHistory.shift();
+    const avgFrames = resilienceHistory.reduce((a, b) => a + b, 0) / resilienceHistory.length;
+    resilienceScore = Math.min(100, Math.max(0, Math.round(100 - avgFrames * 0.15)));
+    resilienceTracking = false;
   }
 }
 
@@ -3295,12 +3520,16 @@ function frame(time) {
   updateWebStructures(dt);
   updateSingularityEffects(dt);
   updateEschatonEffects(dt);
+  updateKeystoneSpecies();
+  updateTrophicCascade(dt);
+  updateResilience(dt);
   checkDeathSpiral(dt);
   drawBackground(gameTime);
   drawSeasonalTint();
   drawCataclysmEffects();
   drawEschatonBackground();
   drawExtinctionPulse();
+  drawTrophicCascadeEffects();
   drawInspirationFields();
   drawWebStructures();
   spontaneousGrowth(gameTime);
@@ -3356,6 +3585,7 @@ function frame(time) {
   drawLineageLines();
   drawEschatonGoldenTint();
   drawParticles();
+  drawMemorials();
   drawPlayerEffects();
   drawCursorIndicator();
 
