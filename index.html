@@ -297,6 +297,12 @@ let greatFilterActive = false;
 let greatFilterTimer = 0;
 let greatFilterTier = 0;
 
+// ── ADAPTIVE RADIATION ──────────────────────────
+// After mass extinction or Great Filter, survivors diversify rapidly
+let radiationActive = false;
+let radiationTimer = 0;
+let radiationMultiplier = 1; // mutation rate boost during radiation
+
 const TIER_ICONS = ['\u269B', '\u25EF', '\u2295', '\u273F', '\u2B21', '\u2726', '\u2605', '\u221E'];
 
 // ── CONVERGENT EVOLUTION ────────────────────────
@@ -696,6 +702,10 @@ function startCataclysm() {
     // boost mutation globally for recovery period
     milestoneBuffs.mutation *= 2;
     setTimeout(() => { milestoneBuffs.mutation /= 2; }, 20000);
+    // Adaptive radiation: mass extinction opens niches
+    radiationActive = true;
+    radiationTimer = 900; // 15 seconds of radiation
+    radiationMultiplier = 3;
     // visual: screen-wide shockwave
     spawnShockwave(W / 2, H / 2, 30);
     spawnShockwave(W / 2, H / 2, 60);
@@ -2018,7 +2028,7 @@ class Organism {
     const effectiveMaxPop = (trophicCascadeActive && this.tier === trophicCascadePreyTier) ? cfg.maxPop * 3 : cfg.maxPop;
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < effectiveMaxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
-      let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult * milestoneBuffs.mutation;
+      let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult * milestoneBuffs.mutation * (radiationActive ? radiationMultiplier : 1);
       let predatorNearby = false;
       const predTier = this.tier + 1;
       if (predTier < tiers.length && tiers[predTier].length > 0) {
@@ -4414,7 +4424,15 @@ function drawConvergenceFlashes(dt) {
 function drawGreatFilter() {
   if (!greatFilterActive) return;
   greatFilterTimer--;
-  if (greatFilterTimer <= 0) { greatFilterActive = false; return; }
+  if (greatFilterTimer <= 0) {
+    greatFilterActive = false;
+    // Trigger adaptive radiation — survivors burst into empty niches
+    radiationActive = true;
+    radiationTimer = 600; // 10 seconds of explosive diversification
+    radiationMultiplier = 4;
+    triggerNarrative('adaptive_radiation', 'The filter passes. Survivors flood empty niches. Life explodes.');
+    return;
+  }
   const intensity = greatFilterTimer / 180;
   const pulse = Math.sin(greatFilterTimer * 0.3) * 0.5 + 0.5;
   ctx.save();
@@ -4609,6 +4627,22 @@ function frame(time) {
   drawResilienceRing();
   drawGreatFilter();
   drawConvergenceFlashes(dt);
+  // Adaptive radiation timer and visual
+  if (radiationActive) {
+    radiationTimer--;
+    if (radiationTimer <= 0) { radiationActive = false; radiationMultiplier = 1; }
+    else {
+      ctx.save();
+      const rAlpha = Math.min(radiationTimer / 600, 0.3) * (Math.sin(radiationTimer * 0.1) * 0.3 + 0.7);
+      ctx.fillStyle = `rgba(255, 215, 0, ${rAlpha * 0.08})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'right';
+      ctx.font = '12px monospace';
+      ctx.fillStyle = `rgba(255, 215, 0, ${rAlpha + 0.3})`;
+      ctx.fillText('⚡ ADAPTIVE RADIATION', W - 15, H - 15);
+      ctx.restore();
+    }
+  }
   drawFoodWeb();
   drawPhyloTree();
   updateStats(dt);
