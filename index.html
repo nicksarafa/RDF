@@ -5061,6 +5061,34 @@ function frame(time) {
 
   drawMergeAnticipation();
   drawSymbioticBonds();
+  // Noosphere: tier 5+ organisms form visible thought networks
+  if (highestTier >= 5) {
+    const thinkers = [];
+    for (let t = 5; t < tiers.length; t++) {
+      for (const o of tiers[t]) {
+        if (o.alive && o.consciousness > 3) thinkers.push(o);
+      }
+    }
+    if (thinkers.length >= 2) {
+      ctx.save();
+      for (let i = 0; i < thinkers.length; i++) {
+        for (let j = i + 1; j < thinkers.length; j++) {
+          const d = dist2(thinkers[i], thinkers[j]);
+          if (d < 300) {
+            const alpha = (1 - d / 300) * 0.08;
+            const pulse = Math.sin(gameTime * 3 + i + j) * 0.5 + 0.5;
+            ctx.beginPath();
+            ctx.moveTo(thinkers[i].x, thinkers[i].y);
+            ctx.lineTo(thinkers[j].x, thinkers[j].y);
+            ctx.strokeStyle = `hsla(270, 50%, 70%, ${alpha * pulse})`;
+            ctx.lineWidth = 0.5 + pulse;
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
   drawAfterimages();
   drawSingularityEffects();
 
