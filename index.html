@@ -4216,6 +4216,31 @@ function drawLineageLines() {
   }
 }
 
+// ── RESILIENCE RING ──────────────────────────────
+function drawResilienceRing() {
+  let totalOrg = 0;
+  for (let t = 0; t < tiers.length; t++) totalOrg += tiers[t].length;
+  const sc = getSpeciesCount();
+  let H = 0;
+  if (sc > 1) {
+    const counts = [];
+    for (const [, info] of speciesRegistry) { counts.push(info.count); }
+    const tot = counts.reduce((a, b) => a + b, 0);
+    if (tot > 0) { for (const c of counts) { const p = c / tot; if (p > 0) H -= p * Math.log(p); } }
+  }
+  let r, g, b;
+  if (totalOrg < 50 || sc < 3) { r = 220; g = 50; b = 50; }
+  else if (totalOrg > 200 && H > 1.5) { r = 50; g = 200; b = 80; }
+  else if (totalOrg > 100 || H > 0.8) { r = 220; g = 200; b = 60; }
+  else { r = 220; g = 50; b = 50; }
+  const pulse = 0.25 + 0.15 * Math.sin(performance.now() * 0.002);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + pulse + ')';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+  ctx.restore();
+}
+
 // ── MAIN LOOP ────────────────────────────────────
 let lastTime = 0;
 function frame(time) {
@@ -4361,6 +4386,7 @@ function frame(time) {
 
   ctx.restore(); // end zoom transform
 
+  drawResilienceRing();
   drawFoodWeb();
   drawPhyloTree();
   updateStats(dt);
