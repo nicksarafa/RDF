@@ -1227,6 +1227,7 @@ class Organism {
     this.posTrail = [];
     this.trailTimer = 0;
     this.huntMemX = rand(0, W); this.huntMemY = rand(0, H);
+    this.homeX = x; this.homeY = y; this.homeTime = 0;
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -1262,6 +1263,8 @@ class Organism {
 
     const tax = evilTax(complexity, this.tier);
     let drainMult = 1;
+    // home advantage: territorial organisms drain less energy
+    if (this.homeTime > 3) drainMult *= Math.max(0.7, 1 - this.homeTime * 0.02);
     if (extinctionPulseActive) {
       const simplicityPenalty = Math.max(0, 3 - complexity) * 0.5;
       drainMult += extinctionPulseIntensity * simplicityPenalty;
@@ -1368,6 +1371,15 @@ class Organism {
     this.vx *= 0.98; this.vy *= 0.98;
     this.x += this.vx * dt; this.y += this.vy * dt;
     this.x = wrap(this.x, W); this.y = wrap(this.y, H);
+
+    // territory tracking: staying near home builds advantage
+    const distFromHome = Math.hypot(this.x - this.homeX, this.y - this.homeY);
+    if (distFromHome < 80) {
+      this.homeTime = Math.min(this.homeTime + dt * 0.02, 10);
+    } else {
+      this.homeTime *= 0.995; // slowly forget home
+      if (this.homeTime < 0.5) { this.homeX = this.x; this.homeY = this.y; } // adopt new home
+    }
 
     // record position trail for tier 5+ afterimages
     if (this.tier >= 5) {
