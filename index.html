@@ -25,22 +25,89 @@ canvas { display: block; }
 }
 #timeline {
   position: fixed; left: 16px; top: 60px;
-  font: 300 11px/2 'Helvetica Neue', sans-serif;
+  font: 300 11px/1.6 'Helvetica Neue', sans-serif;
   color: rgba(255,255,255,0.15);
   pointer-events: none;
 }
-#timeline .achieved {
-  color: rgba(255,255,255,0.5);
-}
-#timeline .latest {
-  color: rgba(255,255,255,0.8);
-  font-weight: 500;
-}
 #timeline .label {
-  font-size: 9px; letter-spacing: 0.08em;
+  font-size: 8px; letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(255,255,255,0.12);
-  margin-bottom: 4px;
+  color: rgba(255,255,255,0.1);
+  margin-bottom: 6px;
+}
+#timeline .t-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 0; transition: opacity 0.6s, color 0.6s;
+}
+#timeline .t-icon {
+  width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; border-radius: 50%; flex-shrink: 0;
+}
+#timeline .t-row.achieved { color: rgba(255,255,255,0.45); }
+#timeline .t-row.achieved .t-icon { animation: iconPulse 3s ease-in-out infinite; }
+#timeline .t-row.latest { color: rgba(255,255,255,0.85); font-weight: 500; }
+#timeline .t-row.latest .t-icon { animation: iconPulse 1.6s ease-in-out infinite; }
+#timeline .t-row.pending { opacity: 0.18; }
+#timeline .t-row.pending .t-icon {
+  border: 1px solid rgba(255,255,255,0.06);
+  font-size: 8px; color: rgba(255,255,255,0.12);
+}
+#timeline .t-name { font-size: 11px; }
+@keyframes iconPulse {
+  0%, 100% { transform: scale(1); opacity: 0.6; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+#tooltip {
+  position: fixed; pointer-events: none;
+  background: rgba(6, 12, 22, 0.92);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 6px; padding: 10px 14px;
+  font: 300 11px/1.5 'Helvetica Neue', sans-serif;
+  color: rgba(255,255,255,0.7);
+  opacity: 0; transition: opacity 0.15s;
+  z-index: 100; min-width: 150px; max-width: 220px;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+#tooltip .tt-tier {
+  font-size: 8px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: rgba(255,255,255,0.28);
+  margin-bottom: 2px;
+}
+#tooltip .tt-complexity {
+  font-size: 14px; color: rgba(255,255,255,0.85);
+  font-weight: 200; margin-bottom: 6px;
+}
+#tooltip .tt-traits {
+  display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px;
+}
+#tooltip .tt-trait {
+  font-size: 8px; padding: 1px 5px; border-radius: 3px;
+  background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.4);
+}
+#tooltip .tt-bar-bg {
+  height: 2px; border-radius: 1px;
+  background: rgba(255,255,255,0.05); overflow: hidden;
+}
+#tooltip .tt-bar-fill {
+  height: 100%; border-radius: 1px; transition: width 0.2s;
+}
+#sparkline-wrap {
+  position: fixed; bottom: 16px; right: 16px;
+  pointer-events: none;
+}
+#sparkline-label {
+  font: 300 8px 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  color: rgba(255,255,255,0.08); text-align: right;
+  margin-bottom: 3px;
+}
+#sparkline { width: 140px; height: 45px; }
+#age {
+  position: fixed; bottom: 16px; left: 16px;
+  font: 200 11px 'Helvetica Neue', sans-serif;
+  color: rgba(255,255,255,0.14);
+  pointer-events: none; letter-spacing: 0.04em;
 }
 #announce {
   position: fixed; top: 50%; left: 50%;
@@ -69,6 +136,12 @@ canvas { display: block; }
   <div id="stats"></div>
 </div>
 <div id="timeline"></div>
+<div id="tooltip"></div>
+<div id="sparkline-wrap">
+  <div id="sparkline-label">population</div>
+  <canvas id="sparkline"></canvas>
+</div>
+<div id="age"></div>
 <div id="announce"><div class="name"></div><div class="desc"></div></div>
 <script>
 // ═══════════════════════════════════════════════════
@@ -89,6 +162,10 @@ const statsEl = document.getElementById('stats');
 const barFill = document.getElementById('bar-fill');
 const timelineEl = document.getElementById('timeline');
 const announceEl = document.getElementById('announce');
+const tooltipEl = document.getElementById('tooltip');
+const sparkCanvas = document.getElementById('sparkline');
+const sparkCtx = sparkCanvas.getContext('2d');
+const ageEl = document.getElementById('age');
 
 let W, H;
 function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
@@ -106,10 +183,74 @@ const TRANSITIONS = [
   { tier: 7, name: '∞',                         desc: '' },
 ];
 
-const achieved = new Set([0]); // tier 0 starts achieved
+const achieved = new Set([0]);
 let highestTier = 0;
 let announceTimer = 0;
 let gameTime = 0;
+let genesisTime = 0;
+
+const TIER_ICONS = ['\u269B', '\u25EF', '\u2295', '\u273F', '\u2B21', '\u2726', '\u2605', '\u221E'];
+
+// ── COMPLEXITY MEMORY ───────────────────────────
+const complexityMemory = {};
+
+function recordComplexity(tier, complexity, traits) {
+  if (!complexityMemory[tier] || complexity > complexityMemory[tier].maxComplexity) {
+    complexityMemory[tier] = { maxComplexity: complexity, bestTraits: { ...traits } };
+  }
+}
+
+function applyComplexityMemory(tier, traits) {
+  const mem = complexityMemory[tier];
+  if (!mem || mem.maxComplexity < 3) return traits;
+  const t = { ...traits };
+  const memTraits = Object.keys(mem.bestTraits);
+  const bonusCount = Math.min(Math.floor(mem.maxComplexity / 4), 2);
+  for (let i = 0; i < bonusCount && i < memTraits.length; i++) {
+    const key = memTraits[(Math.random() * memTraits.length) | 0];
+    if (!t[key]) t[key] = 1;
+  }
+  return t;
+}
+
+// ── INSPIRATION FIELDS ─────────────────────────
+const inspirationFields = [];
+
+function spawnInspirationField(x, y, tier) {
+  inspirationFields.push({
+    x, y, radius: 200 + tier * 60, strength: 0.3 + tier * 0.15,
+    life: 1.0, decay: 0.004 + tier * 0.001
+  });
+}
+
+function getInspirationAt(x, y) {
+  let boost = 0;
+  for (const f of inspirationFields) {
+    const d = Math.hypot(x - f.x, y - f.y);
+    if (d < f.radius) boost += f.strength * f.life * (1 - d / f.radius);
+  }
+  return Math.min(boost, 1.5);
+}
+
+// ── EXTINCTION PULSES ──────────────────────────
+let extinctionPulseTimer = 0;
+let extinctionPulseActive = false;
+let extinctionPulseIntensity = 0;
+
+let globalComplexity = 0;
+
+// ── POPULATION HISTORY ─────────────────────────
+const POP_HISTORY_LEN = 120;
+const popHistory = [];
+for (let i = 0; i < 8; i++) popHistory.push([]);
+let popHistoryTimer = 0;
+
+// ── MOUSE STATE ────────────────────────────────
+let mouseX = 0, mouseY = 0;
+let hoveredOrganism = null;
+
+document.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; });
+document.addEventListener('mouseleave', () => { hoveredOrganism = null; });
 
 // ── TRAITS ───────────────────────────────────────
 const TRAIT_DEFS = {
@@ -160,9 +301,8 @@ function mutate(parent, rate) {
 function mergeTraits(a, b) {
   const t = { ...a };
   for (const [k, v] of Object.entries(b)) {
-    t[k] = Math.max(t[k] || 0, v) + 1; // merging strengthens
+    t[k] = Math.max(t[k] || 0, v) + 1;
   }
-  // bonus trait from the merge itself
   const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
   if (!t[nt]) t[nt] = 1;
   return t;
@@ -176,9 +316,8 @@ function traitCost(traits) {
 
 function has(traits, name) { return traits[name] || 0; }
 
-// Evil tax: simplicity is punished
 function evilTax(complexity, tier) {
-  const expected = 1 + tier * 2; // higher tiers need more complexity to survive
+  const expected = 1 + tier * 2;
   const deficit = expected - complexity;
   if (deficit > 2) return 3.0;
   if (deficit > 0) return 1 + deficit * 0.5;
@@ -197,12 +336,13 @@ function initFlow() {
 initFlow();
 
 function updateFlow(t) {
-  const turb = 1 + highestTier * 0.12;
+  const turb = 1 + highestTier * 0.12 + globalComplexity * 0.003;
+  const amplitude = 0.8 + globalComplexity * 0.004;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const i = (y * cols + x) * 2;
-      flowField[i]     = Math.sin(x * 0.06 + t * 0.3 * turb) * Math.cos(y * 0.08 + t * 0.2) * 0.8;
-      flowField[i + 1] = Math.cos(x * 0.07 - t * 0.25) * Math.sin(y * 0.05 + t * 0.35 * turb) * 0.8;
+      flowField[i]     = Math.sin(x * 0.06 + t * 0.3 * turb) * Math.cos(y * 0.08 + t * 0.2) * amplitude;
+      flowField[i + 1] = Math.cos(x * 0.07 - t * 0.25) * Math.sin(y * 0.05 + t * 0.35 * turb) * amplitude;
     }
   }
 }
@@ -230,9 +370,10 @@ initNutrients();
 
 function nutrientAt(x, y, t) {
   let n = 0;
+  const driftScale = 1 + globalComplexity * 0.008;
   for (const c of nutrients) {
-    const cx = c.x + Math.sin(t * c.drift * 500 + c.phase) * 60;
-    const cy = c.y + Math.cos(t * c.drift * 400 + c.phase) * 60;
+    const cx = c.x + Math.sin(t * c.drift * 500 * driftScale + c.phase) * (60 + globalComplexity * 0.5);
+    const cy = c.y + Math.cos(t * c.drift * 400 * driftScale + c.phase) * (60 + globalComplexity * 0.5);
     const d = Math.hypot(x - cx, y - cy);
     if (d < c.r) n += c.strength * (1 - d / c.r);
   }
@@ -304,11 +445,11 @@ const TIER_CONFIG = [
   { hueRange: [0, 30],    baseSize: 13,   maxPop: 8,   label: 'eusocial',     baseDrain: 0.08,  baseEnergy: 180, mergeThresh: 13 },
   { hueRange: [270, 310], baseSize: 18,   maxPop: 3,   label: 'linguistic',   baseDrain: 0.07,  baseEnergy: 260, mergeThresh: 18 },
   { hueRange: [40, 50],   baseSize: 25,   maxPop: 1,   label: 'singular',     baseDrain: 0.05,  baseEnergy: 400, mergeThresh: 99 },
-  { hueRange: [0, 360],   baseSize: 35,   maxPop: 1,   label: '∞',            baseDrain: 0.03,  baseEnergy: 999, mergeThresh: 999 },
+  { hueRange: [0, 360],   baseSize: 35,   maxPop: 1,   label: '\u221E',       baseDrain: 0.03,  baseEnergy: 999, mergeThresh: 999 },
 ];
 
 // ── ORGANISM ─────────────────────────────────────
-const tiers = [[], [], [], [], [], [], [], []]; // organisms by tier
+const tiers = [[], [], [], [], [], [], [], []];
 
 class Organism {
   constructor(tier, x, y, traits) {
@@ -324,10 +465,8 @@ class Organism {
     this.age = 0;
     this.alive = true;
     this.wanderAngle = rand(0, Math.PI * 2);
-
-    // merge state
     this.mergePartner = null;
-    this.mergeProgress = 0; // 0→1, merge completes at 1
+    this.mergeProgress = 0;
     this.mergeCooldown = 0;
   }
 
@@ -339,7 +478,6 @@ class Organism {
     const cfg = TIER_CONFIG[this.tier];
     const complexity = this.complexity;
 
-    // ── MERGING STATE ──
     if (this.mergePartner) {
       const partner = this.mergePartner;
       if (!partner.alive || !partner.mergePartner || partner.mergePartner !== this) {
@@ -347,7 +485,6 @@ class Organism {
         this.mergeProgress = 0;
         return;
       }
-      // spiral toward partner
       const dx = partner.x - this.x, dy = partner.y - this.y;
       const d = Math.hypot(dx, dy) || 1;
       const perpX = -dy / d, perpY = dx / d;
@@ -357,28 +494,26 @@ class Organism {
       this.vy += (dy / d * inwardForce + perpY * spiralForce * (1 - this.mergeProgress)) * dt;
       this.vx *= 0.95; this.vy *= 0.95;
       this.x += this.vx * dt; this.y += this.vy * dt;
-
       this.mergeProgress += 0.003 * dt;
-
-      // complete merge when close enough and progress sufficient
       if (d < this.size + partner.size && this.mergeProgress > 0.7) {
         this.completeMerge(partner);
       }
       return;
     }
 
-    // ── ENERGY ──
     const tax = evilTax(complexity, this.tier);
-    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * dt;
+    let drainMult = 1;
+    if (extinctionPulseActive) {
+      const simplicityPenalty = Math.max(0, 3 - complexity) * 0.5;
+      drainMult += extinctionPulseIntensity * simplicityPenalty;
+    }
+    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * dt;
     if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
 
     if (this.tier === 0) {
-      // TIER 0: photosynthesis
       const n = nutrientAt(this.x, this.y, t);
       const rootBonus = 1 + has(this.traits, 'root') * 0.4;
       this.energy += (0.25 + n * 0.7) * rootBonus * dt;
-
-      // symbiosis
       if (has(this.traits, 'symbiosis') && Math.random() < 0.005) {
         for (const o of tiers[0]) {
           if (o !== this && o.alive && dist2(this, o) < 40 && o.energy < o.maxEnergy * 0.4) {
@@ -389,15 +524,12 @@ class Organism {
         }
       }
     } else {
-      // TIER 1+: hunt lower tier
       this.hunt(t, dt);
     }
 
-    // die
     if (this.energy <= 0) { this.die(); return; }
     if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
 
-    // ── FLEE from higher tier ──
     if (this.tier < 6) {
       const predTier = this.tier + 1;
       if (tiers[predTier]) {
@@ -411,8 +543,6 @@ class Organism {
             const force = (fleeRange - d) / fleeRange * (2.5 + has(this.traits, 'speed') * 0.5);
             this.vx += (dx / len) * force * dt;
             this.vy += (dy / len) * force * dt;
-
-            // signal: warn neighbors
             if (has(this.traits, 'signal') && Math.random() < 0.05) {
               for (const ally of tiers[this.tier]) {
                 if (ally !== this && ally.alive && dist2(this, ally) < 60) {
@@ -428,9 +558,8 @@ class Organism {
       }
     }
 
-    // ── MOVEMENT ──
     if (this.tier === 0 && has(this.traits, 'root') >= 2) {
-      // deep-rooted plants barely move
+      // rooted
     } else if (!has(this.traits, 'flight')) {
       const f = getFlow(this.x, this.y);
       const flowStr = this.tier === 0 ? 0.25 : 0.35;
@@ -439,7 +568,6 @@ class Organism {
     }
 
     if (this.tier === 0) {
-      // gentle wander for molecules
       this.wanderAngle += rand(-0.2, 0.2) * dt;
       this.vx += Math.cos(this.wanderAngle) * 0.1 * dt;
       this.vy += Math.sin(this.wanderAngle) * 0.1 * dt;
@@ -452,21 +580,29 @@ class Organism {
     this.x += this.vx * dt; this.y += this.vy * dt;
     this.x = wrap(this.x, W); this.y = wrap(this.y, H);
 
-    // size
     this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy);
 
-    // ── REPRODUCE ──
     const reprThresh = 0.75 - this.tier * 0.02;
     const reprChance = 0.005 - this.tier * 0.0005;
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < cfg.maxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
-      const childTraits = mutate(this.traits, 0.25 + this.tier * 0.03);
+      let mutationRate = 0.25 + this.tier * 0.03;
+      const predTier = this.tier + 1;
+      if (predTier < tiers.length && tiers[predTier].length > 0) {
+        let predatorNearby = false;
+        for (const pred of tiers[predTier]) {
+          if (pred.alive && dist2(this, pred) < 200) { predatorNearby = true; break; }
+        }
+        if (predatorNearby) mutationRate += 0.25;
+      }
+      const inspiration = getInspirationAt(this.x, this.y);
+      mutationRate += inspiration * 0.3;
+      const childTraits = mutate(this.traits, mutationRate);
       const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits);
       tiers[this.tier].push(child);
       this.energy *= 0.4;
     }
 
-    // ── CHECK MERGE POTENTIAL ──
     if (this.tier < 7 && this.mergeCooldown <= 0 && complexity >= cfg.mergeThresh && this.energy > this.maxEnergy * 0.8) {
       this.seekMerge();
     }
@@ -493,11 +629,8 @@ class Organism {
       const urgency = this.energy < this.maxEnergy * 0.4 ? 2.5 : 1.5;
       this.vx += (dx / len) * urgency * dt;
       this.vy += (dy / len) * urgency * dt;
-
-      // catch
       const catchRange = this.size + nearest.size;
       if (nd < catchRange) {
-        // armor defense
         if (has(nearest.traits, 'armor') && Math.random() < has(nearest.traits, 'armor') * 0.12) {
           spawnParticles(nearest.x, nearest.y, 50, 2, 0.8);
           return;
@@ -507,7 +640,6 @@ class Organism {
         nearest.die();
       }
     } else {
-      // also eat tier-2 if desperate
       if (this.tier >= 2 && this.energy < this.maxEnergy * 0.35) {
         const lowerPrey = tiers[preyTier - 1];
         if (lowerPrey) {
@@ -528,14 +660,11 @@ class Organism {
           }
         }
       }
-
-      // wander
       this.wanderAngle += rand(-0.4, 0.4) * dt;
       this.vx += Math.cos(this.wanderAngle) * 0.4 * dt;
       this.vy += Math.sin(this.wanderAngle) * 0.4 * dt;
     }
 
-    // cooperate: pack bonus
     if (has(this.traits, 'cooperate')) {
       let nearby = 0;
       for (const o of tiers[this.tier]) {
@@ -544,7 +673,6 @@ class Organism {
       if (nearby > 0) this.energy += 0.015 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * dt;
     }
 
-    // hive: share energy with struggling same-tier
     if (has(this.traits, 'hive') && this.energy > this.maxEnergy * 0.6) {
       for (const o of tiers[this.tier]) {
         if (o !== this && o.alive && dist2(this, o) < 70 && o.energy < o.maxEnergy * 0.25) {
@@ -565,7 +693,6 @@ class Organism {
       if (o.energy < o.maxEnergy * 0.8) continue;
       const d = dist2(this, o);
       if (d < mergeRange) {
-        // begin merge
         this.mergePartner = o;
         o.mergePartner = this;
         this.mergeProgress = 0;
@@ -579,22 +706,22 @@ class Organism {
     const newTier = this.tier + 1;
     if (newTier >= TIER_CONFIG.length) return;
 
-    const newTraits = mergeTraits(this.traits, partner.traits);
+    let newTraits = mergeTraits(this.traits, partner.traits);
+    newTraits = applyComplexityMemory(newTier, newTraits);
     const mx = (this.x + partner.x) / 2;
     const my = (this.y + partner.y) / 2;
 
-    // the new organism
     const evolved = new Organism(newTier, mx, my, newTraits);
     evolved.energy = evolved.maxEnergy * 0.7;
     evolved.mergeCooldown = 8;
     tiers[newTier].push(evolved);
 
-    // dramatic effects
     const hue = TIER_CONFIG[newTier].hueRange[0];
     spawnParticles(mx, my, hue, 25 + newTier * 10, 1.5 + newTier * 0.5);
     spawnShockwave(mx, my, hue);
+    spawnInspirationField(mx, my, newTier);
+    recordComplexity(newTier, evolved.complexity, evolved.traits);
 
-    // announce if first time
     if (!achieved.has(newTier)) {
       achieved.add(newTier);
       highestTier = newTier;
@@ -603,7 +730,6 @@ class Organism {
       initNutrients();
     }
 
-    // remove the merging pair
     this.alive = false;
     partner.alive = false;
   }
@@ -613,7 +739,6 @@ class Organism {
     const particles_count = 3 + this.tier * 2;
     spawnParticles(this.x, this.y, this.hue, particles_count, 0.8);
 
-    // death feeds lower tiers
     if (this.tier > 0) {
       const feedTier = this.tier - 1;
       const cfg = TIER_CONFIG[feedTier];
@@ -624,7 +749,6 @@ class Organism {
       }
     }
 
-    // toxin
     if (has(this.traits, 'toxin')) {
       const predTier = this.tier + 1;
       if (tiers[predTier]) {
@@ -642,11 +766,9 @@ class Organism {
     const traitKeys = Object.keys(this.traits);
     const n = traitKeys.length;
 
-    // merge glow
     if (this.mergePartner && this.mergePartner.alive) {
       const partner = this.mergePartner;
       const prog = this.mergeProgress;
-      // energy arc between merging pair
       ctx.beginPath();
       ctx.moveTo(this.x, this.y);
       const mx = (this.x + partner.x) / 2 + Math.sin(gameTime * 8) * 20 * (1 - prog);
@@ -656,7 +778,6 @@ class Organism {
       ctx.lineWidth = 1 + prog * 3;
       ctx.stroke();
 
-      // intensifying glow
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.size * (2 + prog * 4), 0, Math.PI * 2);
       const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * (2 + prog * 4));
@@ -673,7 +794,6 @@ class Organism {
     const s = this.size;
 
     if (this.tier === 0) {
-      // ── MOLECULES: circles with organelle dots ──
       const pulse = 1 + Math.sin(this.age * 3) * 0.1;
       ctx.beginPath();
       ctx.arc(0, 0, s * pulse, 0, Math.PI * 2);
@@ -688,9 +808,7 @@ class Organism {
           ctx.fill();
         }
       }
-
     } else if (this.tier === 1) {
-      // ── PROTOCELLS: membrane-bound ──
       ctx.beginPath();
       ctx.arc(0, 0, s, 0, Math.PI * 2);
       ctx.fillStyle = `hsla(${this.hue}, 50%, 38%, ${alpha * 0.7})`;
@@ -698,7 +816,6 @@ class Organism {
       ctx.strokeStyle = `hsla(${this.hue + 20}, 40%, 55%, ${alpha * 0.5})`;
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      // internal structure
       for (let i = 0; i < Math.min(n, 6); i++) {
         const a = (i / Math.min(n, 6)) * Math.PI * 2 + this.age * 0.3;
         const r = s * 0.5;
@@ -707,15 +824,11 @@ class Organism {
         ctx.fillStyle = `hsla(${this.hue - 30}, 60%, 50%, ${alpha * 0.5})`;
         ctx.fill();
       }
-      // eye
       ctx.beginPath();
       ctx.arc(s * 0.5, -s * 0.2, 1.2, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(255,255,255,${alpha * 0.6})`;
       ctx.fill();
-
     } else if (this.tier === 2) {
-      // ── EUKARYOTES: complex internal organelles, nucleus ──
-      // outer membrane
       ctx.beginPath();
       ctx.ellipse(0, 0, s * 1.3, s * 0.9, 0, 0, Math.PI * 2);
       ctx.fillStyle = `hsla(${this.hue}, 45%, 35%, ${alpha * 0.7})`;
@@ -723,12 +836,10 @@ class Organism {
       ctx.strokeStyle = `hsla(${this.hue}, 35%, 50%, ${alpha * 0.4})`;
       ctx.lineWidth = 1;
       ctx.stroke();
-      // nucleus
       ctx.beginPath();
       ctx.arc(-s * 0.15, 0, s * 0.35, 0, Math.PI * 2);
       ctx.fillStyle = `hsla(${this.hue + 40}, 50%, 45%, ${alpha * 0.8})`;
       ctx.fill();
-      // mitochondria (the endosymbiont!)
       for (let i = 0; i < Math.min(n - 1, 5); i++) {
         const a = (i / 5) * Math.PI * 2 + this.age * 0.4;
         const r = s * 0.6;
@@ -737,7 +848,6 @@ class Organism {
         ctx.fillStyle = `hsla(${this.hue - 60}, 60%, 45%, ${alpha * 0.5})`;
         ctx.fill();
       }
-      // eyes
       const eyes = Math.min(1 + has(this.traits, 'vision'), 3);
       for (let i = 0; i < eyes; i++) {
         ctx.beginPath();
@@ -745,11 +855,8 @@ class Organism {
         ctx.fillStyle = `rgba(255,255,255,${alpha * 0.7})`;
         ctx.fill();
       }
-
     } else if (this.tier === 3) {
-      // ── MULTICELLULAR: cluster of differentiated cells ──
       const cellCount = Math.min(4 + n, 12);
-      // draw cell cluster
       for (let i = 0; i < cellCount; i++) {
         const ring = i < 1 ? 0 : (i < 5 ? 1 : 2);
         const angleInRing = ring === 0 ? 0 : ((i - (ring === 1 ? 1 : 5)) / (ring === 1 ? 4 : Math.max(cellCount - 5, 1))) * Math.PI * 2;
@@ -766,15 +873,12 @@ class Organism {
         ctx.lineWidth = 0.5;
         ctx.stroke();
       }
-      // outer boundary
       ctx.beginPath();
       ctx.arc(0, 0, s * 1.1, 0, Math.PI * 2);
       ctx.strokeStyle = `hsla(${this.hue}, 30%, 50%, ${alpha * 0.2})`;
       ctx.lineWidth = 1;
       ctx.stroke();
-
     } else if (this.tier === 4) {
-      // ── EUSOCIAL: angular, aggressive, structured ──
       const segments = 3 + Math.min(n, 6);
       ctx.beginPath();
       for (let i = 0; i < segments; i++) {
@@ -790,7 +894,6 @@ class Organism {
       ctx.strokeStyle = `hsla(${this.hue + 30}, 40%, 55%, ${alpha * 0.5})`;
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      // internal divisions
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
         ctx.beginPath();
@@ -800,7 +903,6 @@ class Organism {
         ctx.lineWidth = 0.5;
         ctx.stroke();
       }
-      // multiple eyes
       const eyes = Math.min(2 + has(this.traits, 'vision'), 5);
       for (let i = 0; i < eyes; i++) {
         const a = ((i / eyes) - 0.5) * 1.2;
@@ -809,10 +911,7 @@ class Organism {
         ctx.fillStyle = `rgba(255,200,100,${alpha * 0.8})`;
         ctx.fill();
       }
-
     } else if (this.tier === 5) {
-      // ── LINGUISTIC: radiant, signal-emitting ──
-      // body
       const sides = 6 + Math.min(n, 8);
       ctx.beginPath();
       for (let i = 0; i < sides; i++) {
@@ -825,7 +924,6 @@ class Organism {
       ctx.closePath();
       ctx.fillStyle = `hsla(${this.hue}, 55%, 40%, ${alpha})`;
       ctx.fill();
-      // emanating signals (language!)
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + gameTime * 0.5;
         const waveR = s * (1.5 + Math.sin(gameTime * 3 + i * 2) * 0.5);
@@ -835,9 +933,7 @@ class Organism {
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-
     } else {
-      // ── TIER 6+: TRANSCENDENT ──
       const sides = 12 + n;
       ctx.beginPath();
       for (let i = 0; i < sides; i++) {
@@ -858,7 +954,6 @@ class Organism {
 
     ctx.restore();
 
-    // trait effects drawn in world space
     if (has(this.traits, 'biolum')) {
       ctx.beginPath();
       ctx.arc(this.x, this.y, s * 2.5, 0, Math.PI * 2);
@@ -881,7 +976,6 @@ class Organism {
       }
     }
 
-    // complexity glow for high-complexity organisms
     if (complexity > 5) {
       ctx.beginPath();
       ctx.arc(this.x, this.y, s * 3.5, 0, Math.PI * 2);
@@ -892,7 +986,6 @@ class Organism {
       ctx.fill();
     }
 
-    // tier 3+ aura
     if (this.tier >= 3) {
       ctx.beginPath();
       ctx.arc(this.x, this.y, s * (3 + this.tier), 0, Math.PI * 2);
@@ -915,6 +1008,57 @@ function drawBackground(t) {
         ctx.arc(x * GRID + GRID / 2, y * GRID + GRID / 2, GRID * 0.4 * n, 0, Math.PI * 2);
         ctx.fillStyle = `hsla(${120 + highestTier * 12}, 25%, 18%, ${n * 0.06})`;
         ctx.fill();
+      }
+    }
+  }
+}
+
+// ── MERGE ANTICIPATION ARCS ─────────────────────
+function drawMergeAnticipation() {
+  for (let tier = 0; tier < tiers.length; tier++) {
+    const cfg = TIER_CONFIG[tier];
+    const sameTier = tiers[tier];
+    for (let i = 0; i < sameTier.length; i++) {
+      const a = sameTier[i];
+      if (!a.alive || a.mergePartner) continue;
+      if (a.complexity < cfg.mergeThresh * 0.7) continue;
+      if (a.energy < a.maxEnergy * 0.6) continue;
+      for (let j = i + 1; j < sameTier.length; j++) {
+        const b = sameTier[j];
+        if (!b.alive || b.mergePartner) continue;
+        if (b.complexity < cfg.mergeThresh * 0.7) continue;
+        if (b.energy < b.maxEnergy * 0.6) continue;
+        const d = dist2(a, b);
+        if (d > 200 || d < 1) continue;
+
+        const aReady = Math.min(a.complexity / cfg.mergeThresh, 1) * Math.min(a.energy / (a.maxEnergy * 0.8), 1);
+        const bReady = Math.min(b.complexity / cfg.mergeThresh, 1) * Math.min(b.energy / (b.maxEnergy * 0.8), 1);
+        const readiness = aReady * bReady;
+        const proximity = 1 - d / 200;
+        const intensity = readiness * proximity;
+        if (intensity < 0.05) continue;
+
+        const hue = (a.hue + b.hue) / 2 + 30;
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const perpX = -dy / len, perpY = dx / len;
+        const waveOffset = Math.sin(gameTime * 3 + i * 2.1) * 15 * intensity;
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(mx + perpX * waveOffset, my + perpY * waveOffset, b.x, b.y);
+        ctx.strokeStyle = `hsla(${hue}, 60%, 60%, ${intensity * 0.12})`;
+        ctx.lineWidth = 0.5 + intensity * 1.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(mx - perpX * waveOffset, my - perpY * waveOffset, b.x, b.y);
+        ctx.strokeStyle = `hsla(${hue}, 50%, 55%, ${intensity * 0.06})`;
+        ctx.lineWidth = 0.3 + intensity;
+        ctx.stroke();
       }
     }
   }
@@ -944,7 +1088,6 @@ function spontaneousGrowth(t) {
     const n = nutrientAt(x, y, t);
     if (Math.random() < n + 0.15) {
       let traits = { root: 1 };
-      // sometimes inherit from ecosystem
       if (tiers[0].length > 0 && Math.random() < 0.25) {
         const donor = tiers[0][Math.random() * tiers[0].length | 0];
         if (donor) traits = mutate(donor.traits, 0.3);
@@ -955,7 +1098,6 @@ function spontaneousGrowth(t) {
 }
 
 function ensurePopulation() {
-  // tier 0: always need molecules
   if (tiers[0].length < 40) {
     for (let i = 0; i < 20; i++) {
       const traits = { root: 1 };
@@ -963,17 +1105,14 @@ function ensurePopulation() {
       tiers[0].push(new Organism(0, rand(0, W), rand(0, H), traits));
     }
   }
-  // ensure prey exists for any predator tier that exists
   for (let tier = 1; tier < tiers.length; tier++) {
     if (tiers[tier].length > 0 && tiers[tier - 1].length < 8) {
-      const cfg = TIER_CONFIG[tier - 1];
       for (let i = 0; i < 10; i++) {
         let traits = {};
         if (tier - 1 === 0) {
           traits = { root: 1 };
           traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
         } else {
-          // give them some complexity so they can survive and potentially merge
           for (let j = 0; j < tier; j++) traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
         }
         tiers[tier - 1].push(new Organism(tier - 1, rand(0, W), rand(0, H), traits));
@@ -988,6 +1127,107 @@ function announce(name, desc) {
   announceEl.querySelector('.desc').textContent = desc;
   announceEl.style.opacity = '1';
   announceTimer = 6;
+}
+
+// ── ECOSYSTEM AGE ────────────────────────────────
+function formatAge(seconds) {
+  if (seconds < 10) return seconds.toFixed(1) + ' seconds since genesis';
+  if (seconds < 30) return ((seconds - 10) / 20 * 500).toFixed(0) + ' million years';
+  if (seconds < 60) {
+    const bya = (0.5 + (seconds - 30) / 30 * 3.5).toFixed(1);
+    return bya + ' billion years';
+  }
+  if (seconds < 120) return (4 + (seconds - 60) / 60 * 9).toFixed(1) + ' billion years';
+  return (13 + (seconds - 120) / 60 * 5).toFixed(1) + ' billion years';
+}
+
+// ── TOOLTIP ──────────────────────────────────────
+function updateTooltip() {
+  let best = null, bestDist = 30;
+  for (let tier = tiers.length - 1; tier >= 0; tier--) {
+    for (const o of tiers[tier]) {
+      if (!o.alive) continue;
+      const d = Math.hypot(mouseX - o.x, mouseY - o.y);
+      const hitRadius = Math.max(o.size * 2, 8);
+      if (d < hitRadius && d < bestDist) { best = o; bestDist = d; }
+    }
+  }
+  hoveredOrganism = best;
+
+  if (!best) { tooltipEl.style.opacity = '0'; return; }
+
+  const cfg = TIER_CONFIG[best.tier];
+  const hue = (cfg.hueRange[0] + cfg.hueRange[1]) / 2;
+  const complexity = best.complexity;
+  const energyPct = Math.max(0, Math.min(100, (best.energy / best.maxEnergy) * 100));
+  const traitKeys = Object.keys(best.traits);
+
+  let traitsHtml = '';
+  for (const k of traitKeys) {
+    const v = best.traits[k];
+    traitsHtml += '<span class="tt-trait">' + k + (v > 1 ? ' ' + v : '') + '</span>';
+  }
+
+  let barColor;
+  if (energyPct > 60) barColor = 'hsla(' + hue + ', 50%, 55%, 0.8)';
+  else if (energyPct > 30) barColor = 'hsla(40, 60%, 55%, 0.8)';
+  else barColor = 'hsla(0, 60%, 50%, 0.8)';
+
+  tooltipEl.innerHTML =
+    '<div class="tt-tier">' + cfg.label + '</div>' +
+    '<div class="tt-complexity">complexity ' + complexity.toFixed(1) + '</div>' +
+    '<div class="tt-traits">' + (traitsHtml || '<span class="tt-trait" style="opacity:0.3">none</span>') + '</div>' +
+    '<div class="tt-bar-bg"><div class="tt-bar-fill" style="width:' + energyPct + '%;background:' + barColor + '"></div></div>';
+
+  let tx = mouseX + 16;
+  let ty = mouseY - 10;
+  if (tx + 220 > W) tx = mouseX - 230;
+  if (ty + 120 > H) ty = H - 120;
+  if (ty < 0) ty = 4;
+  tooltipEl.style.left = tx + 'px';
+  tooltipEl.style.top = ty + 'px';
+  tooltipEl.style.opacity = '1';
+}
+
+// ── SPARKLINE ────────────────────────────────────
+function updateSparkline() {
+  const dpr = window.devicePixelRatio || 1;
+  const sw = 140 * dpr;
+  const sh = 45 * dpr;
+  sparkCanvas.width = sw;
+  sparkCanvas.height = sh;
+  sparkCanvas.style.width = '140px';
+  sparkCanvas.style.height = '45px';
+
+  sparkCtx.clearRect(0, 0, sw, sh);
+
+  let maxPop = 1;
+  for (let tier = 0; tier < 8; tier++) {
+    for (const v of popHistory[tier]) {
+      if (v > maxPop) maxPop = v;
+    }
+  }
+
+  const tierHues = TIER_CONFIG.map(function(c) { return (c.hueRange[0] + c.hueRange[1]) / 2; });
+
+  for (let tier = 0; tier <= Math.min(highestTier + 1, 7); tier++) {
+    const data = popHistory[tier];
+    if (data.length < 2) continue;
+    let hasAny = false;
+    for (let k = 0; k < data.length; k++) { if (data[k] > 0) { hasAny = true; break; } }
+    if (!hasAny) continue;
+
+    sparkCtx.beginPath();
+    for (let k = 0; k < data.length; k++) {
+      const x = (k / (POP_HISTORY_LEN - 1)) * sw;
+      const y = sh - (data[k] / maxPop) * (sh - 2) - 1;
+      k === 0 ? sparkCtx.moveTo(x, y) : sparkCtx.lineTo(x, y);
+    }
+    const al = tier <= highestTier ? 0.5 : 0.15;
+    sparkCtx.strokeStyle = 'hsla(' + tierHues[tier] + ', 45%, 55%, ' + al + ')';
+    sparkCtx.lineWidth = dpr * (tier === highestTier ? 1.5 : 0.8);
+    sparkCtx.stroke();
+  }
 }
 
 // ── STATS ────────────────────────────────────────
@@ -1006,7 +1246,6 @@ function updateStats(dt) {
   if (statsTimer < 30) return;
   statsTimer = 0;
 
-  // compute complexity
   let total = 0, count = 0, maxC = 0;
   for (let tier = 0; tier < tiers.length; tier++) {
     for (const o of tiers[tier]) {
@@ -1018,71 +1257,188 @@ function updateStats(dt) {
   avgComplexity = count > 0 ? total / count : 0;
   peakComplexity = Math.max(peakComplexity, maxC);
 
-  // stats
   const parts = [];
-  const tierSymbols = ['·', '○', '◎', '❖', '⬡', '✦', '★', '∞'];
+  const tierSymbols = ['\u00B7', '\u25CB', '\u25CE', '\u2756', '\u2B21', '\u2726', '\u2605', '\u221E'];
   for (let i = 0; i <= Math.min(highestTier + 1, 7); i++) {
     if (tiers[i].length > 0) {
       const cfg = TIER_CONFIG[i];
       const hue = (cfg.hueRange[0] + cfg.hueRange[1]) / 2;
-      parts.push(`<span style="color:hsla(${hue},45%,55%,0.5)">${tierSymbols[i]} ${tiers[i].length}</span>`);
+      parts.push('<span style="color:hsla(' + hue + ',45%,55%,0.5)">' + tierSymbols[i] + ' ' + tiers[i].length + '</span>');
     }
   }
-  parts.push(`<span style="color:rgba(255,255,255,0.2)">complexity ${avgComplexity.toFixed(1)} · peak ${peakComplexity.toFixed(1)}</span>`);
+  parts.push('<span style="color:rgba(255,255,255,0.2)">complexity ' + avgComplexity.toFixed(1) + ' \u00B7 peak ' + peakComplexity.toFixed(1) + '</span>');
   statsEl.innerHTML = parts.join('');
 
-  // bar
   barFill.style.width = Math.min(peakComplexity / 25 * 100, 100) + '%';
 
-  // timeline
+  // Living Timeline
   let html = '<div class="label">Transitions</div>';
   for (let i = 0; i < TRANSITIONS.length; i++) {
     const t = TRANSITIONS[i];
     const isAchieved = achieved.has(t.tier);
     const isLatest = t.tier === highestTier && isAchieved;
-    const cls = isLatest ? 'latest' : (isAchieved ? 'achieved' : '');
-    const prefix = isAchieved ? '▸ ' : '  ';
-    html += `<div class="${cls}">${prefix}${t.name}</div>`;
+    let cls = 'pending';
+    if (isLatest) cls = 'latest';
+    else if (isAchieved) cls = 'achieved';
+
+    const icon = isAchieved ? TIER_ICONS[i] : '?';
+    const cfg = TIER_CONFIG[i];
+    const hue = (cfg.hueRange[0] + cfg.hueRange[1]) / 2;
+    const iconBg = isAchieved ? 'background:hsla(' + hue + ',40%,25%,0.4)' : '';
+
+    html += '<div class="t-row ' + cls + '">';
+    html += '<div class="t-icon" style="' + iconBg + '">' + icon + '</div>';
+    html += '<span class="t-name">' + t.name + '</span>';
+    html += '</div>';
   }
   timelineEl.innerHTML = html;
+
+  // Population History
+  popHistoryTimer++;
+  if (popHistoryTimer >= 2) {
+    popHistoryTimer = 0;
+    for (let tier = 0; tier < 8; tier++) {
+      popHistory[tier].push(tiers[tier].length);
+      if (popHistory[tier].length > POP_HISTORY_LEN) popHistory[tier].shift();
+    }
+    updateSparkline();
+  }
+
+  // Ecosystem Age
+  if (genesisTime > 0) {
+    const elapsed = (performance.now() - genesisTime) / 1000;
+    ageEl.textContent = formatAge(elapsed);
+  }
+}
+
+// ── MERGE ATTRACTION ─────────────────────────────
+function applyMergeAttraction(dt) {
+  for (let tier = 0; tier < tiers.length; tier++) {
+    const cfg = TIER_CONFIG[tier];
+    const sameTier = tiers[tier];
+    for (let i = 0; i < sameTier.length; i++) {
+      const a = sameTier[i];
+      if (!a.alive || a.mergePartner) continue;
+      const aRatio = a.complexity / cfg.mergeThresh;
+      if (aRatio < 0.7) continue;
+      if (a.energy < a.maxEnergy * 0.6) continue;
+      for (let j = i + 1; j < sameTier.length; j++) {
+        const b = sameTier[j];
+        if (!b.alive || b.mergePartner) continue;
+        const bRatio = b.complexity / cfg.mergeThresh;
+        if (bRatio < 0.7) continue;
+        if (b.energy < b.maxEnergy * 0.6) continue;
+        const d = dist2(a, b);
+        if (d > 200 || d < 5) continue;
+        const strength = aRatio * bRatio * (1 - d / 200) * 0.3;
+        const inspiration = getInspirationAt((a.x + b.x) / 2, (a.y + b.y) / 2);
+        const totalStr = strength * (1 + inspiration) * dt;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        a.vx += (dx / len) * totalStr;
+        a.vy += (dy / len) * totalStr;
+        b.vx -= (dx / len) * totalStr;
+        b.vy -= (dy / len) * totalStr;
+      }
+    }
+  }
+}
+
+// ── UPDATE SYSTEMS ──────────────────────────────
+function updateInspirationFields(dt) {
+  for (let i = inspirationFields.length - 1; i >= 0; i--) {
+    inspirationFields[i].life -= inspirationFields[i].decay * dt;
+    if (inspirationFields[i].life <= 0) inspirationFields.splice(i, 1);
+  }
+}
+
+function drawInspirationFields() {
+  for (const f of inspirationFields) {
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.radius * f.life, 0, Math.PI * 2);
+    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius * f.life);
+    g.addColorStop(0, `hsla(45, 70%, 60%, ${f.life * f.strength * 0.06})`);
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+}
+
+function updateExtinctionPulse(dt) {
+  extinctionPulseTimer += dt * 0.001;
+  const pulseInterval = Math.max(8, 30 - globalComplexity * 0.5);
+  const pulseDuration = 3 + globalComplexity * 0.1;
+  const cyclePos = extinctionPulseTimer % pulseInterval;
+  if (cyclePos < pulseDuration && globalComplexity > 1.5) {
+    extinctionPulseActive = true;
+    extinctionPulseIntensity = Math.sin((cyclePos / pulseDuration) * Math.PI) * (0.3 + globalComplexity * 0.02);
+  } else {
+    extinctionPulseActive = false;
+    extinctionPulseIntensity = 0;
+  }
+}
+
+function drawExtinctionPulse() {
+  if (extinctionPulseActive && extinctionPulseIntensity > 0.05) {
+    ctx.fillStyle = `rgba(80, 20, 10, ${extinctionPulseIntensity * 0.04})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 }
 
 // ── MAIN LOOP ────────────────────────────────────
 let lastTime = 0;
 function frame(time) {
+  if (genesisTime === 0) genesisTime = time;
   const rawDt = (time - lastTime) / 1000;
   const dt = Math.min(rawDt, 0.05) * 60;
   lastTime = time;
   gameTime = time * 0.001;
 
   const bgAlpha = 0.12 + highestTier * 0.004;
-  ctx.fillStyle = `rgba(6, 10, 16, ${bgAlpha})`;
+  ctx.fillStyle = 'rgba(6, 10, 16, ' + bgAlpha + ')';
   ctx.fillRect(0, 0, W, H);
 
   updateFlow(gameTime);
+  updateExtinctionPulse(dt);
+  updateInspirationFields(dt);
   drawBackground(gameTime);
+  drawExtinctionPulse();
+  drawInspirationFields();
   spontaneousGrowth(gameTime);
   ensurePopulation();
 
-  // update all tiers
+  applyMergeAttraction(dt);
+
   for (let tier = 0; tier < tiers.length; tier++) {
-    for (const o of tiers[tier]) o.update(gameTime, dt);
+    for (const o of tiers[tier]) {
+      o.update(gameTime, dt);
+      recordComplexity(o.tier, o.complexity, o.traits);
+    }
     cull(tiers[tier]);
   }
   updateParticles(dt);
 
-  // draw low tiers first
+  // compute global complexity for environmental ratchet
+  let total = 0, count = 0;
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) { total += o.complexity; count++; }
+  }
+  globalComplexity = count > 0 ? total / count : 0;
+
+  drawMergeAnticipation();
+
   for (let tier = 0; tier < tiers.length; tier++) {
     for (const o of tiers[tier]) o.draw();
   }
   drawParticles();
 
   updateStats(dt);
+  updateTooltip();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-addEventListener('resize', () => { resize(); initFlow(); initNutrients(); });
+addEventListener('resize', function() { resize(); initFlow(); initNutrients(); });
 </script>
 </body>
 </html>
