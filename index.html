@@ -2009,6 +2009,22 @@ class Organism {
       }
     }
 
+    // Frequency-dependent selection: common species suffer, rare species thrive
+    if (Math.random() < 0.005 && this.tier >= 1) {
+      const mySpecies = speciesRegistry.get(this.speciesTag);
+      if (mySpecies) {
+        const totalInTier = tiers[this.tier].filter(o => o.alive).length || 1;
+        const frequency = mySpecies.count / totalInTier;
+        if (frequency > 0.5) {
+          // Too common: negative frequency-dependent selection (predators specialize)
+          this.energy -= this.maxEnergy * 0.02 * frequency;
+        } else if (frequency < 0.15 && mySpecies.count >= 2) {
+          // Rare advantage: energy boost from predator unfamiliarity
+          this.energy = Math.min(this.energy + this.maxEnergy * 0.01, this.maxEnergy);
+        }
+      }
+    }
+
     // genetic drift: small random trait fluctuations, stronger in small populations
     if (Math.random() < 0.01) {
       const traitKeys = Object.keys(this.traits);
