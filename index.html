@@ -4099,6 +4099,24 @@ function checkDeathSpiral(dt) {
     deathSpiralTimer = 5; // 5 seconds of protection
   }
 
+  // Anthropic principle: if life stagnates too long, subtly adjust conditions
+  if (!deathSpiralActive && totalOrganisms > 50 && highestTier < 3 && gameTime > 60) {
+    // Check if any organism is close to merging
+    let nearMerge = false;
+    for (let t = 0; t < Math.min(highestTier + 1, 7); t++) {
+      for (const o of tiers[t]) {
+        if (o.alive && o.complexity >= TIER_CONFIG[t].mergeThresh * 0.7) { nearMerge = true; break; }
+      }
+      if (nearMerge) break;
+    }
+    if (!nearMerge && Math.random() < 0.001) {
+      // The universe fine-tunes itself for life
+      milestoneBuffs.mutation *= 1.05;
+      milestoneBuffs.nutrient *= 1.03;
+      triggerNarrative('anthropic', 'The constants shift. As if the universe is adjusting itself to make life possible.');
+    }
+  }
+
   if (deathSpiralActive) {
     deathSpiralTimer -= dt * 0.017;
     if (deathSpiralTimer <= 0) {
