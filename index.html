@@ -264,6 +264,52 @@ let W, H;
 function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
 resize();
 
+// ── CONSTELLATION OF HISTORY ────────────────────
+// Permanent stars that mark evolutionary milestones
+const constellationStars = []; // { x, y, hue, size, label, twinklePhase }
+function addConstellationStar(label, hue) {
+  const x = 50 + constellationStars.length * (W > 600 ? 90 : 50) + rand(-15, 15);
+  const y = 25 + rand(-8, 8);
+  constellationStars.push({ x, y, hue, size: 2 + Math.random() * 2, label, twinklePhase: rand(0, Math.PI * 2) });
+}
+function drawConstellation(t) {
+  if (constellationStars.length === 0) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '8px monospace';
+  for (let i = 0; i < constellationStars.length; i++) {
+    const s = constellationStars[i];
+    const twinkle = Math.sin(t * 2 + s.twinklePhase) * 0.3 + 0.7;
+    ctx.globalAlpha = twinkle * 0.8;
+    ctx.fillStyle = `hsl(${s.hue}, 70%, 80%)`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size * twinkle, 0, Math.PI * 2);
+    ctx.fill();
+    // Star rays
+    ctx.strokeStyle = `hsla(${s.hue}, 60%, 75%, ${twinkle * 0.3})`;
+    ctx.lineWidth = 0.5;
+    for (let r = 0; r < 4; r++) {
+      const angle = r * Math.PI / 2 + t * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(s.x + Math.cos(angle) * s.size, s.y + Math.sin(angle) * s.size);
+      ctx.lineTo(s.x + Math.cos(angle) * (s.size + 4), s.y + Math.sin(angle) * (s.size + 4));
+      ctx.stroke();
+    }
+    ctx.fillStyle = `hsla(${s.hue}, 50%, 70%, ${twinkle * 0.5})`;
+    ctx.fillText(s.label, s.x, s.y + s.size + 10);
+    // Connect to previous star
+    if (i > 0) {
+      const prev = constellationStars[i - 1];
+      ctx.strokeStyle = `hsla(${s.hue}, 30%, 60%, ${twinkle * 0.15})`;
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(s.x, s.y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // ── TRANSITIONS ──────────────────────────────────
 const TRANSITIONS = [
   { tier: 0, name: 'Replicating Molecules',    desc: 'Chemistry becomes biology. Autocatalytic sets copy themselves.' },
@@ -2568,6 +2614,9 @@ class Organism {
     if (!achieved.has(newTier)) {
       achieved.add(newTier);
       highestTier = newTier;
+      // Add a constellation star for this evolutionary milestone
+      const trans = TRANSITIONS[newTier];
+      if (trans) addConstellationStar(trans.name, TIER_CONFIG[newTier].hueRange[0]);
       // ── GREAT FILTER CHECK ──
       if (GREAT_FILTERS[newTier] && !greatFilterActive) {
         const filter = GREAT_FILTERS[newTier];
@@ -4673,6 +4722,7 @@ function frame(time) {
   drawResilienceRing();
   drawGreatFilter();
   drawConvergenceFlashes(dt);
+  drawConstellation(t);
   // Adaptive radiation timer and visual
   if (radiationActive) {
     radiationTimer--;
