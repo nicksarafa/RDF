@@ -1313,6 +1313,18 @@ function updateFlow(t) {
       flowField[i + 1] = Math.cos(x * 0.07 - t * 0.25) * Math.sin(y * 0.05 + t * 0.35 * turb) * amplitude;
     }
   }
+  // ecosystem engineering: high-tier organisms create vortices in the flow field
+  for (let tier = 3; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (!o.alive) continue;
+      const gx = ((Math.floor(o.x / GRID) % cols) + cols) % cols;
+      const gy = ((Math.floor(o.y / GRID) % rows) + rows) % rows;
+      const idx = (gy * cols + gx) * 2;
+      const influence = (tier - 2) * 0.15;
+      flowField[idx] += Math.cos(t + o.hue) * influence;
+      flowField[idx + 1] += Math.sin(t + o.hue) * influence;
+    }
+  }
 }
 
 function getFlow(x, y) {
@@ -4232,6 +4244,20 @@ function frame(time) {
   if (tiersWithOrganisms >= 4) triggerNarrative('all_tiers', 'The chain of being. Each level holds the next.');
   if (getSpeciesCount() >= 5) triggerNarrative('speciation', 'Speciation. The tree of life branches.');
   if (getSpeciesCount() >= 15) triggerNarrative('biodiversity', 'Biodiversity. A thousand niches, a thousand forms.');
+
+  // consciousness threshold event: check if any organism has consciousness > 8
+  if (!narrativeFired.has('consciousness_emerges')) {
+    outer: for (let tier = 0; tier < tiers.length; tier++) {
+      for (const o of tiers[tier]) {
+        if (o.alive && o.consciousness > 8) {
+          triggerNarrative('consciousness_emerges', 'A mind emerges. For the first time, the universe observes itself.');
+          spawnShockwave(o.x, o.y, 60);
+          spawnParticles(o.x, o.y, 60, 20, 2);
+          break outer;
+        }
+      }
+    }
+  }
 
   // all-time record ghost: the most complex organism that ever lived haunts the substrate
   if (allTimeRecord.complexity > 3) {
