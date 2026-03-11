@@ -3765,7 +3765,9 @@ function updateStats(dt) {
   // Ecosystem Age
   if (genesisTime > 0) {
     const elapsed = (performance.now() - genesisTime) / 1000;
-    ageEl.textContent = formatAge(elapsed) + '  \u00B7  ' + SEASONS[currentSeasonIndex].name;
+    const ecoAge = formatAge(elapsed);
+    const phaseIcon = ecosystemPhase === 'crisis' ? '⚠' : ecosystemPhase === 'golden_age' ? '✦' : ecosystemPhase === 'transcendence' ? '∞' : '';
+    ageEl.textContent = ecoAge + '  \u00B7  ' + SEASONS[currentSeasonIndex].name + (phaseIcon ? '  ' + phaseIcon : '') + (radiationActive ? '  ⚡' : '') + (greatFilterActive ? '  ☠' : '') + (deathSpiralActive ? '  🔴' : '');
   }
 }
 
