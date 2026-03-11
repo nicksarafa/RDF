@@ -1185,7 +1185,22 @@ class Organism {
       this.hunt(t, dt);
     }
 
-    if (this.energy <= 0) { this.die(); return; }
+    if (this.energy <= 0) {
+      // altruistic death: cooperative organisms donate remaining energy to nearby kin
+      if (has(this.traits, 'cooperate') >= 2) {
+        const donateRange = 50 + has(this.traits, 'signal') * 20;
+        for (const kin of tiers[this.tier]) {
+          if (kin === this || !kin.alive || kin.lineageId !== this.lineageId) continue;
+          if (dist2(this, kin) < donateRange) {
+            kin.energy = Math.min(kin.energy + this.maxEnergy * 0.15, kin.maxEnergy);
+            spawnParticles((this.x + kin.x) / 2, (this.y + kin.y) / 2, 120, 3, 0.5);
+            break;
+          }
+        }
+        triggerNarrative('altruistic_death', 'It gave everything. The kin endure.');
+      }
+      this.die(); return;
+    }
     if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
 
     if (this.tier < 6) {
