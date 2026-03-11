@@ -2643,13 +2643,19 @@ class Organism {
 
 // ── DRAW BACKGROUND ──────────────────────────────
 function drawBackground(t) {
+  // ecosystem heartbeat: subtle pulse based on total organism count and activity
+  let totalOrg = 0;
+  for (let tier = 0; tier < tiers.length; tier++) totalOrg += tiers[tier].length;
+  const heartRate = 0.5 + totalOrg * 0.002; // faster with more organisms
+  const heartbeat = Math.sin(t * heartRate) * 0.015;
+
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const n = nutrientAt(x * GRID, y * GRID, t);
       if (n > 0.05) {
         ctx.beginPath();
         ctx.arc(x * GRID + GRID / 2, y * GRID + GRID / 2, GRID * 0.4 * n, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${seasonBlend.hue + highestTier * 6}, 25%, 18%, ${n * 0.06})`;
+        ctx.fillStyle = `hsla(${seasonBlend.hue + highestTier * 6}, 25%, 18%, ${(n + heartbeat) * 0.06})`;
         ctx.fill();
       }
     }
