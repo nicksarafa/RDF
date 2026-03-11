@@ -310,6 +310,171 @@ let hoveredOrganism = null;
 document.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; });
 document.addEventListener('mouseleave', () => { hoveredOrganism = null; });
 
+// ── PLAYER INTERACTION ───────────────────────────
+let inspireCooldown = 0, blessCooldown = 0, rainCooldown = 0;
+const INSPIRE_CD = 3, BLESS_CD = 10, RAIN_CD = 5;
+const playerInspirationRings = [];
+const blessParticles = [];
+let isDragging = false;
+let dragStartX = 0, dragStartY = 0, dragPrevX = 0, dragPrevY = 0;
+const dragTrailDots = [];
+let zoomLevel = 1.0;
+let zoomCenterX = innerWidth / 2, zoomCenterY = innerHeight / 2;
+
+function canvasMouseX() { return zoomCenterX + (mouseX - W / 2) / zoomLevel; }
+function canvasMouseY() { return zoomCenterY + (mouseY - H / 2) / zoomLevel; }
+
+canvas.addEventListener('mousedown', (e) => {
+  const cmx = canvasMouseX(), cmy = canvasMouseY();
+  dragStartX = cmx; dragStartY = cmy;
+  dragPrevX = cmx; dragPrevY = cmy;
+  isDragging = true;
+});
+
+canvas.addEventListener('mouseup', (e) => {
+  const cmx = canvasMouseX(), cmy = canvasMouseY();
+  const dragDist = Math.hypot(cmx - dragStartX, cmy - dragStartY);
+  if (dragDist < 8) {
+    let clickedOrg = null, clickDist = Infinity;
+    for (let tier = tiers.length - 1; tier >= 0; tier--) {
+      for (const o of tiers[tier]) {
+        if (!o.alive) continue;
+        const d = Math.hypot(cmx - o.x, cmy - o.y);
+        if (d < Math.max(o.size * 2, 8) && d < clickDist) { clickedOrg = o; clickDist = d; }
+      }
+    }
+    if (clickedOrg && blessCooldown <= 0) {
+      const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+      clickedOrg.traits[nt] = (clickedOrg.traits[nt] || 0) + 1;
+      clickedOrg.energy = Math.min(clickedOrg.energy + clickedOrg.maxEnergy * 0.5, clickedOrg.maxEnergy);
+      clickedOrg.maxEnergy = TIER_CONFIG[clickedOrg.tier].baseEnergy + calcComplexity(clickedOrg.traits) * (5 + clickedOrg.tier * 3);
+      blessCooldown = BLESS_CD;
+      for (let i = 0; i < 20; i++) {
+        const a = rand(0, Math.PI * 2), spd = rand(1, 4);
+        blessParticles.push({ x: clickedOrg.x, y: clickedOrg.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 1, size: rand(1.5, 3.5), hue: 45 + rand(-15, 15) });
+      }
+      triggerNarrative('player_bless', 'A divine touch. Complexity injected from beyond.');
+    } else if (!clickedOrg && inspireCooldown <= 0) {
+      inspirationFields.push({ x: cmx, y: cmy, radius: 180, strength: 0.5, life: 1.0, decay: 0.003 });
+      playerInspirationRings.push({ x: cmx, y: cmy, r: 0, maxR: 180, life: 1 });
+      inspireCooldown = INSPIRE_CD;
+      triggerNarrative('player_inspire', 'An inspiration ripples through the substrate.');
+    }
+  }
+  isDragging = false;
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  const cmx = canvasMouseX(), cmy = canvasMouseY();
+  const dx = cmx - dragPrevX, dy = cmy - dragPrevY;
+  if (Math.hypot(dx, dy) < 4) return;
+  const pushRadius = 50, pushForce = 2.5;
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (!o.alive) continue;
+      const od = Math.hypot(cmx - o.x, cmy - o.y);
+      if (od < pushRadius) {
+        const strength = (pushRadius - od) / pushRadius * pushForce;
+        const len = Math.hypot(dx, dy) || 1;
+        o.vx += (dx / len) * strength; o.vy += (dy / len) * strength;
+      }
+    }
+  }
+  dragTrailDots.push({ x: cmx, y: cmy, life: 1, size: rand(1, 2.5) });
+  dragPrevX = cmx; dragPrevY = cmy;
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const oldZoom = zoomLevel;
+  if (e.deltaY < 0) zoomLevel = Math.min(zoomLevel + 0.05, 1.5);
+  else zoomLevel = Math.max(zoomLevel - 0.05, 0.8);
+  zoomCenterX = canvasMouseX(); zoomCenterY = canvasMouseY();
+}, { passive: false });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'r' || e.key === 'R') {
+    if (rainCooldown <= 0) {
+      rainCooldown = RAIN_CD;
+      for (let i = 0; i < 20; i++) {
+        const traits = {};
+        const tc = 2 + (Math.random() < 0.5 ? 1 : 0);
+        for (let j = 0; j < tc; j++) { const t = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]; traits[t] = (traits[t] || 0) + 1; }
+        const x = rand(0, W), y = rand(0, H);
+        tiers[0].push(new Organism(0, x, y, traits));
+        spawnParticles(x, y, 200, 3, 0.5);
+      }
+      triggerNarrative('player_rain', 'Rain. The primordial soup thickens.');
+    }
+  }
+});
+
+function updatePlayerEffects(dt) {
+  const dtSec = dt * 0.017;
+  inspireCooldown = Math.max(0, inspireCooldown - dtSec);
+  blessCooldown = Math.max(0, blessCooldown - dtSec);
+  rainCooldown = Math.max(0, rainCooldown - dtSec);
+  for (let i = playerInspirationRings.length - 1; i >= 0; i--) {
+    const r = playerInspirationRings[i];
+    r.r += 2 * dt; r.life -= 0.01 * dt;
+    if (r.life <= 0 || r.r > r.maxR) playerInspirationRings.splice(i, 1);
+  }
+  for (let i = blessParticles.length - 1; i >= 0; i--) {
+    const p = blessParticles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.96; p.vy *= 0.96; p.life -= 0.015 * dt;
+    if (p.life <= 0) blessParticles.splice(i, 1);
+  }
+  for (let i = dragTrailDots.length - 1; i >= 0; i--) {
+    dragTrailDots[i].life -= 0.006 * dt;
+    if (dragTrailDots[i].life <= 0) dragTrailDots.splice(i, 1);
+  }
+}
+
+function drawPlayerEffects() {
+  for (const r of playerInspirationRings) {
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(45, 70%, 60%, ${r.life * 0.3})`; ctx.lineWidth = 2 * r.life; ctx.stroke();
+  }
+  for (const p of blessParticles) {
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue}, 80%, 70%, ${p.life * 0.8})`; ctx.fill();
+  }
+  for (const d of dragTrailDots) {
+    ctx.beginPath(); ctx.arc(d.x, d.y, d.size * d.life, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(200, 50%, 60%, ${d.life * 0.3})`; ctx.fill();
+  }
+}
+
+function drawCursorIndicator() {
+  const cmx = canvasMouseX(), cmy = canvasMouseY();
+  let overOrg = false;
+  for (let tier = tiers.length - 1; tier >= 0; tier--) {
+    for (const o of tiers[tier]) {
+      if (!o.alive) continue;
+      if (Math.hypot(cmx - o.x, cmy - o.y) < Math.max(o.size * 2, 8)) { overOrg = true; break; }
+    }
+    if (overOrg) break;
+  }
+  let ch, cs, cl, ca;
+  if (overOrg && blessCooldown <= 0) { ch = 210; cs = 70; cl = 65; ca = 0.7; }
+  else if (!overOrg && inspireCooldown <= 0) { ch = 45; cs = 80; cl = 60; ca = 0.6; }
+  else { ch = 0; cs = 0; cl = 50; ca = 0.2; }
+  ctx.beginPath(); ctx.arc(cmx, cmy, 4, 0, Math.PI * 2);
+  const cg = ctx.createRadialGradient(cmx, cmy, 0, cmx, cmy, 4);
+  cg.addColorStop(0, `hsla(${ch},${cs}%,${cl}%,${ca})`); cg.addColorStop(1, `hsla(${ch},${cs}%,${cl}%,0)`);
+  ctx.fillStyle = cg; ctx.fill();
+  if (inspireCooldown > 0) {
+    ctx.beginPath(); ctx.arc(cmx, cmy, 10, -Math.PI / 2, -Math.PI / 2 + (1 - inspireCooldown / INSPIRE_CD) * Math.PI * 2);
+    ctx.strokeStyle = 'hsla(45,70%,55%,0.25)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  if (blessCooldown > 0) {
+    ctx.beginPath(); ctx.arc(cmx, cmy, 14, -Math.PI / 2, -Math.PI / 2 + (1 - blessCooldown / BLESS_CD) * Math.PI * 2);
+    ctx.strokeStyle = 'hsla(210,60%,55%,0.2)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
 // ── TRAITS ───────────────────────────────────────
 const TRAIT_DEFS = {
   speed:      0.010, vision:    0.008, armor:     0.015,
@@ -2174,6 +2339,15 @@ function frame(time) {
   lastTime = time;
   gameTime = time * 0.001;
 
+  updatePlayerEffects(dt);
+
+  ctx.save();
+  if (zoomLevel !== 1.0) {
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(zoomLevel, zoomLevel);
+    ctx.translate(-zoomCenterX, -zoomCenterY);
+  }
+
   const bgAlpha = 0.12 + highestTier * 0.004;
   ctx.fillStyle = 'rgba(6, 10, 16, ' + bgAlpha + ')';
   ctx.fillRect(0, 0, W, H);
@@ -2243,6 +2417,10 @@ function frame(time) {
   }
   drawEschatonGoldenTint();
   drawParticles();
+  drawPlayerEffects();
+  drawCursorIndicator();
+
+  ctx.restore(); // end zoom transform
 
   updateStats(dt);
   updateTooltip();
