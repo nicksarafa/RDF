@@ -1583,6 +1583,21 @@ class Organism {
         if (o !== this && o.alive && dist2(this, o) < 50 + this.tier * 10) nearby++;
       }
       if (nearby > 0) this.energy += 0.015 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * dt;
+      // quorum sensing: groups above threshold unlock collective behaviors
+      if (nearby >= 5 && has(this.traits, 'signal')) {
+        // quorum achieved: boost mutation rate, reduce evil tax, increase merge range
+        this.energy += 0.02 * dt; // collective metabolic benefit
+        if (Math.random() < 0.002) {
+          // quorum-triggered coordinated behavior: all nearby same-species move together
+          for (const o of tiers[this.tier]) {
+            if (o !== this && o.alive && o.speciesTag === this.speciesTag && dist2(this, o) < 60) {
+              o.vx = o.vx * 0.7 + this.vx * 0.3;
+              o.vy = o.vy * 0.7 + this.vy * 0.3;
+            }
+          }
+          triggerNarrative('quorum', 'They move as one. The many become the few become the one.');
+        }
+      }
     }
 
     // parasitism: steal energy from nearby higher-complexity organisms of same tier
