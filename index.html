@@ -1320,6 +1320,15 @@ const EXAPTATIONS = [
   [['flight', 'memory'], 'signal'],     // migration -> long-distance communication
 ];
 
+// Trait prerequisites: some traits require developmental foundations
+const TRAIT_PREREQUISITES = {
+  flight: 'speed',      // must be fast before you can fly
+  hive: 'cooperate',    // must cooperate before eusociality
+  signal: 'vision',     // must see before you can communicate
+  parasite: 'camo',     // must hide to parasitize
+  web: 'root',          // must anchor to spin webs
+};
+
 function calcComplexity(traits) {
   const keys = Object.keys(traits);
   let c = keys.length;
@@ -1337,7 +1346,9 @@ function mutate(parent, rate) {
   }
   if (Math.random() < rate) {
     const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
-    if (!t[nt]) t[nt] = 1;
+    // Trait prerequisites: check if foundation trait exists
+    const prereq = TRAIT_PREREQUISITES[nt];
+    if (!t[nt] && (!prereq || t[prereq])) t[nt] = 1;
   }
   if (Math.random() < rate * 0.1 && Object.keys(t).length > 1) {
     const keys = Object.keys(t);
