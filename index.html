@@ -4161,6 +4161,37 @@ const audio = {
     // fade drone in over 4 seconds
     this.droneGain.gain.setValueAtTime(0, c.currentTime);
     this.droneGain.gain.linearRampToValueAtTime(0.35, c.currentTime + 4);
+
+    // Harmonic overtones that evolve with complexity
+    this.harmonics = [];
+    const harmonicRatios = [3, 5, 7, 9, 11]; // odd harmonics = organic timbre
+    for (let i = 0; i < harmonicRatios.length; i++) {
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 80 * harmonicRatios[i];
+      const gain = c.createGain();
+      gain.gain.value = 0; // starts silent, unlocked by complexity
+      osc.connect(gain);
+      gain.connect(this.droneGain);
+      osc.start();
+      this.harmonics.push({ osc, gain, ratio: harmonicRatios[i], targetTier: i + 1 });
+    }
+  },
+
+  // Call each frame to evolve the drone with ecosystem complexity
+  updateDroneHarmonics() {
+    if (!this.initialized || !this.harmonics) return;
+    const c = this.ctx;
+    const now = c.currentTime;
+    for (const h of this.harmonics) {
+      const active = highestTier >= h.targetTier;
+      const target = active ? 0.015 / h.ratio : 0; // quieter for higher harmonics
+      h.gain.gain.setTargetAtTime(target, now, 2); // smooth 2-second transition
+    }
+    // Drone pitch rises subtly with complexity
+    const pitchShift = 80 + highestTier * 5 + (radiationActive ? 10 : 0);
+    this.droneOsc.frequency.setTargetAtTime(pitchShift, now, 3);
+    this.droneOsc2.frequency.setTargetAtTime(pitchShift / 2, now, 3);
   },
 
   initExtinctionNoise() {
@@ -4575,6 +4606,7 @@ function frame(time) {
   // update audio drone and extinction rumble
   if (audio.initialized) {
     audio.updateDrone(globalComplexity);
+    audio.updateDroneHarmonics();
     audio.updateExtinction(extinctionPulseIntensity);
   }
 
