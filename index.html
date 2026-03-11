@@ -4085,6 +4085,25 @@ function checkDeathSpiral(dt) {
       deathSpiralActive = false;
     }
   }
+
+  // Gaia self-regulation: ecosystem auto-corrects severe imbalances
+  const producers = tiers[0].length + tiers[1].length;
+  const consumers = totalOrganisms - producers;
+  if (producers > 0 && consumers / producers > 3) {
+    // Too many predators: boost producer reproduction
+    for (let t = 0; t < 2; t++) {
+      for (const o of tiers[t]) {
+        if (o.alive) o.energy = Math.min(o.energy + 0.1 * dt, o.maxEnergy);
+      }
+    }
+  } else if (consumers > 0 && producers / consumers > 8) {
+    // Too many producers: boost predator energy
+    for (let t = 2; t < tiers.length; t++) {
+      for (const o of tiers[t]) {
+        if (o.alive) o.energy = Math.min(o.energy + 0.05 * dt, o.maxEnergy);
+      }
+    }
+  }
 }
 
 // ── SINGULARITY GRAVITY + COMPLEXITY UPLIFT ──────
