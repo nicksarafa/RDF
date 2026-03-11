@@ -519,7 +519,22 @@ function updateEcosystemPhase() {
       triggerNarrative('phase_' + newPhase, 'The ecosystem enters ' + phaseNames[newPhase] + '.');
     }
     // Phase transition star in constellation
-    if (newPhase === 'cambrian_explosion') addConstellationStar('Cambrian', 280);
+    if (newPhase === 'cambrian_explosion') {
+      addConstellationStar('Cambrian', 280);
+      // Cambrian Burst: spawn novel organisms with random diverse traits
+      for (let i = 0; i < 8; i++) {
+        const novelTraits = {};
+        const traitCount = 3 + Math.floor(Math.random() * 4); // 3-6 random traits
+        for (let j = 0; j < traitCount; j++) {
+          const t = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+          novelTraits[t] = 1 + Math.floor(Math.random() * 2);
+        }
+        const tier = Math.min(Math.floor(traitCount / 2), highestTier, 3);
+        tiers[tier].push(new Organism(tier, rand(W * 0.1, W * 0.9), rand(H * 0.1, H * 0.9), novelTraits));
+        spawnParticles(W/2, H/2, 280 + i * 10, 8, 1.5);
+      }
+      triggerNarrative('cambrian_burst', 'Every body plan that could exist, tries to. The explosion has begun.');
+    }
     if (newPhase === 'transcendence') addConstellationStar('Transcendence', 300);
   }
   phaseTimer += 1;
