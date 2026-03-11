@@ -1594,6 +1594,31 @@ class Organism {
       }
     }
 
+    // mobbing: cooperative prey swarm predators to drive them away
+    if (has(this.traits, 'cooperate') > 0.5 && this.tier < 7) {
+      const predTier = this.tier + 1;
+      if (predTier < tiers.length) {
+        for (const pred of tiers[predTier]) {
+          if (!pred.alive || dist2(this, pred) > 60) continue;
+          // count nearby allies
+          let allies = 0;
+          for (const a of tiers[this.tier]) {
+            if (a.alive && a !== this && dist2(this, a) < 50 && has(a.traits, 'cooperate') > 0.3) allies++;
+          }
+          if (allies >= 3) {
+            // mob the predator: move toward it and drain its energy
+            const dx = pred.x - this.x, dy = pred.y - this.y;
+            const len = Math.hypot(dx, dy) || 1;
+            this.vx += (dx / len) * 1.5 * dt;
+            this.vy += (dy / len) * 1.5 * dt;
+            pred.energy -= 0.02 * allies * dt;
+            if (Math.random() < 0.001) triggerNarrative('mobbing', 'The small turn on the great. Numbers become a weapon.');
+          }
+          break;
+        }
+      }
+    }
+
     if (this.tier === 0 && has(this.traits, 'root') >= 2) {
       // rooted
     } else if (has(this.traits, 'flight')) {
