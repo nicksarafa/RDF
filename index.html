@@ -137,6 +137,16 @@ canvas { display: block; }
   opacity: 0; transition: opacity 1.2s;
   letter-spacing: 0.02em;
 }
+#event-log {
+  position: fixed; bottom: 70px; right: 15px;
+  font: 200 10px/1.4 'Helvetica Neue', sans-serif;
+  color: rgba(255,255,255,0.25);
+  max-width: 250px; max-height: 120px;
+  overflow: hidden; pointer-events: none;
+  text-align: right;
+}
+#event-log .evt { opacity: 0; animation: evtFade 8s forwards; }
+@keyframes evtFade { 0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 0.5; } 100% { opacity: 0; } }
 #audio-prompt {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;
   display: flex; align-items: center; justify-content: center;
@@ -197,6 +207,7 @@ canvas { display: block; }
 <div id="age"></div>
 <div id="announce"><div class="name"></div><div class="desc"></div></div>
 <div id="narrative"></div>
+<div id="event-log"></div>
 <div id="audio-prompt"><span>click to begin</span></div>
 <div id="mute-indicator"></div>
 <div id="event-notification"><div class="event-name"></div><div class="event-sub"></div></div>
@@ -224,14 +235,24 @@ const sparkCanvas = document.getElementById('sparkline');
 const sparkCtx = sparkCanvas.getContext('2d');
 const ageEl = document.getElementById('age');
 const narrativeEl = document.getElementById('narrative');
+const eventLogEl = document.getElementById('event-log');
 
 // ── NARRATIVE EVENTS ─────────────────────────────
 const narrativeFired = new Set();
 let narrativeTimer = 0;
 
+const evolutionaryTimeline = []; // { time, id, text }
+
 function triggerNarrative(id, text) {
   if (narrativeFired.has(id)) return;
   narrativeFired.add(id);
+  evolutionaryTimeline.push({ time: gameTime, id, text });
+  // append to event log
+  const evt = document.createElement('div');
+  evt.className = 'evt';
+  evt.textContent = text.length > 50 ? text.slice(0, 47) + '...' : text;
+  eventLogEl.appendChild(evt);
+  while (eventLogEl.children.length > 8) eventLogEl.removeChild(eventLogEl.firstChild);
   narrativeEl.textContent = text;
   narrativeEl.style.opacity = '1';
   clearTimeout(narrativeTimer);
