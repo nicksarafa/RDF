@@ -1291,6 +1291,19 @@ const SYNERGIES = [
   ['regen','armor'], ['hive','signal'],
 ];
 
+// Exaptation: traits evolved for one purpose get co-opted for another
+// Format: [traitA, traitB] -> emergent trait (feathers for warmth -> feathers for flight)
+const EXAPTATIONS = [
+  [['armor', 'speed'], 'flight'],       // armored plates -> wing surfaces
+  [['toxin', 'signal'], 'biolum'],      // chemical signaling -> bioluminescence
+  [['root', 'cooperate'], 'hive'],      // sessile cooperation -> eusociality
+  [['memory', 'signal'], 'cooperate'],  // communication -> social bonds
+  [['web', 'vision'], 'memory'],        // spatial awareness -> cognitive maps
+  [['camo', 'toxin'], 'mimic'],         // hiding + chemistry -> Batesian mimicry
+  [['spore', 'regen'], 'symbiosis'],    // dispersal + repair -> mutualism
+  [['flight', 'memory'], 'signal'],     // migration -> long-distance communication
+];
+
 function calcComplexity(traits) {
   const keys = Object.keys(traits);
   let c = keys.length;
@@ -1997,6 +2010,19 @@ class Organism {
         triggerNarrative('plasticity', 'Under pressure, hidden code activates. The genome remembers what it never learned.');
       }
     }
+    // Exaptation: stress can reveal that existing traits serve new purposes
+    if (this.stressLevel > 2 && Math.random() < 0.003) {
+      for (const [[a, b], emergent] of EXAPTATIONS) {
+        if (has(this.traits, a) >= 1 && has(this.traits, b) >= 1 && !has(this.traits, emergent)) {
+          this.traits[emergent] = 1;
+          this.lastMutationAge = this.age;
+          this.maxEnergy = TIER_CONFIG[this.tier].baseEnergy + calcComplexity(this.traits) * (5 + this.tier * 3);
+          triggerNarrative('exaptation', 'A trait discovers a new purpose. Feathers once kept warm; now they fly.');
+          break;
+        }
+      }
+    }
+
     // Baldwin Effect: if an organism has survived long with a plastic trait,
     // boost it — learned behavior becomes genetic over time
     if (this.age > 200 && this.stressLevel < 1 && Math.random() < 0.002) {
