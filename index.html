@@ -1627,6 +1627,9 @@ class Organism {
     this.nicheChangeFrame = -1; // frame when organism entered a new quadrant (for adaptive radiation)
     // sexual dimorphism: males trade efficiency for speed, females trade speed for efficiency
     this.sex = Math.random() < 0.5 ? 'M' : 'F';
+    // Red Queen: track evolutionary stagnation
+    this.lastMutationAge = 0; // age at last mutation
+    this.redQueenPenalty = 0; // accumulates when stagnant
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -1697,6 +1700,16 @@ class Organism {
       this.energy -= cfg.baseDrain * senescence * 0.5 * dt;
     }
 
+    // Red Queen: organisms that haven't evolved drain faster
+    // "It takes all the running you can do, to keep in the same place"
+    const stagnationAge = this.age - this.lastMutationAge;
+    if (stagnationAge > 200 + this.tier * 50) {
+      this.redQueenPenalty = Math.min((stagnationAge - 200) * 0.0002, 0.15);
+      this.energy -= cfg.baseDrain * this.redQueenPenalty * dt;
+    } else {
+      this.redQueenPenalty *= 0.95; // recovery when recently evolved
+    }
+
     // competitive exclusion (Gause's principle): same-tier different-species in close proximity compete
     if (Math.random() < 0.02) {
       for (const rival of tiers[this.tier]) {
@@ -1722,6 +1735,7 @@ class Organism {
             const [trait, val] = donorTraits[Math.random() * donorTraits.length | 0];
             if (!has(this.traits, trait)) {
               this.traits[trait] = Math.min(val, 2);
+              this.lastMutationAge = this.age; // Red Queen clock resets — evolution happened
               predationFlashes.push({ x1: this.x, y1: this.y, x2: donor.x, y2: donor.y, hue: 180, life: 0.5 });
               triggerNarrative('hgt', 'A gene jumps between species. DNA is not destiny — it is conversation.');
             }
@@ -2025,6 +2039,7 @@ class Organism {
       // pass along territorial knowledge and transgenerational stress
       child.huntMemX = this.huntMemX; child.huntMemY = this.huntMemY;
       child.stressLevel = this.stressLevel * 0.5; // transgenerational trauma: offspring inherit half
+      child.lastMutationAge = 0; // born freshly mutated — Red Queen clock resets
       tiers[this.tier].push(child);
       this.energy *= 0.4;
       totalGenerations++;
