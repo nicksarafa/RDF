@@ -1478,7 +1478,7 @@ function drawParticles() {
   for (const p of particles) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
-    ctx.fillStyle = `hsla(${p.hue}, 60%, 65%, ${p.life * 0.7})`;
+    ctx.fillStyle = p.isThought ? `rgba(255, 255, 255, ${p.life * 0.6})` : `hsla(${p.hue}, 60%, 65%, ${p.life * 0.7})`;
     ctx.fill();
   }
   for (const s of shockwaves) {
@@ -2284,6 +2284,62 @@ class Organism {
         }
       }
     }
+
+    // emergent consciousness: self-aware organisms exhibit unique behaviors
+    const awareness = this.consciousness;
+    if (awareness > 5 && this.tier >= 4) {
+      // flee from organisms with higher consciousness (awareness of threat)
+      const consciousFleeRange = 100 + has(this.traits, 'vision') * 40;
+      for (let ti = this.tier; ti < tiers.length; ti++) {
+        for (const other of tiers[ti]) {
+          if (other === this || !other.alive) continue;
+          if (other.consciousness <= awareness) continue;
+          const d = dist2(this, other);
+          if (d < consciousFleeRange) {
+            const dx = this.x - other.x, dy = this.y - other.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const force = (consciousFleeRange - d) / consciousFleeRange * 1.8;
+            this.vx += (dx / len) * force * dt;
+            this.vy += (dy / len) * force * dt;
+          }
+        }
+      }
+
+      // seek organisms with similar consciousness (intellectual companionship)
+      const companionRange = 120 + has(this.traits, 'signal') * 30;
+      let closestCompanion = null, companionDist = Infinity;
+      for (const other of tiers[this.tier]) {
+        if (other === this || !other.alive) continue;
+        const otherAwareness = other.consciousness;
+        if (otherAwareness <= 5) continue;
+        if (Math.abs(otherAwareness - awareness) > 2) continue;
+        const d = dist2(this, other);
+        if (d < companionRange && d < companionDist) {
+          companionDist = d; closestCompanion = other;
+        }
+      }
+      if (closestCompanion && companionDist > this.size + closestCompanion.size + 5) {
+        const dx = closestCompanion.x - this.x, dy = closestCompanion.y - this.y;
+        const len = Math.hypot(dx, dy) || 1;
+        this.vx += (dx / len) * 0.8 * dt;
+        this.vy += (dy / len) * 0.8 * dt;
+      }
+
+      // thought particles: small white dots that drift upward and fade
+      if (Math.random() < 0.002) {
+        particles.push({
+          x: this.x + rand(-this.size, this.size),
+          y: this.y - this.size,
+          vx: rand(-0.2, 0.2),
+          vy: rand(-0.8, -0.3),
+          life: 1,
+          decay: rand(0.015, 0.03),
+          size: rand(0.8, 1.8),
+          hue: 0,
+          isThought: true
+        });
+      }
+    }
   }
 
   seekMerge() {
@@ -2760,6 +2816,13 @@ function drawBackground(t) {
         ctx.arc(x * GRID + GRID / 2, y * GRID + GRID / 2, GRID * 0.4 * n, 0, Math.PI * 2);
         ctx.fillStyle = `hsla(${seasonBlend.hue + highestTier * 6}, 25%, 18%, ${(n + heartbeat) * 0.06})`;
         ctx.fill();
+      }
+      // climax community: subtle green tint for long-established areas
+      const sv = successionGrid[y * cols + x];
+      if (sv > 100) {
+        const alpha = Math.min((sv - 100) * 0.00008, 0.03);
+        ctx.fillStyle = `rgba(40, 120, 50, ${alpha})`;
+        ctx.fillRect(x * GRID, y * GRID, GRID, GRID);
       }
     }
   }
@@ -4115,6 +4178,7 @@ function frame(time) {
   updateKeystoneSpecies();
   updateTrophicCascade(dt);
   updateResilience(dt);
+  updateSuccessionGrid(dt);
   checkDeathSpiral(dt);
   drawBackground(gameTime);
   drawNicheZones();
