@@ -2842,6 +2842,7 @@ class Organism {
         greatFilterActive = true;
         greatFilterTimer = 180; // 3 seconds of crisis
         greatFilterTier = newTier;
+        if (typeof audio !== 'undefined' && audio.initialized) audio.playFilterTone();
         triggerNarrative('great_filter', filter.name + ': ' + filter.desc);
         announce(filter.name, filter.desc);
         // Count unique species as diversity measure
@@ -4790,6 +4791,33 @@ const audio = {
     gain.connect(this.master);
     osc.start(t);
     osc.stop(t + 0.55);
+  },
+
+  playFilterTone() {
+    if (!this.initialized) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    // Deep, ominous rumble with dissonant overtones
+    const osc1 = c.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(55, t);
+    osc1.frequency.linearRampToValueAtTime(35, t + 2);
+    const osc2 = c.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(110, t);
+    osc2.frequency.exponentialRampToValueAtTime(60, t + 2);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 3);
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 200;
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    osc1.start(t); osc1.stop(t + 3);
+    osc2.start(t); osc2.stop(t + 3);
   },
 
   toggleMute() {
