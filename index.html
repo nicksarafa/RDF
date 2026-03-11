@@ -1117,12 +1117,22 @@ function traitCost(traits) {
 
 function has(traits, name) { return traits[name] || 0; }
 
+// ecosystem services: high-tier organisms provide passive benefits to all life
+function ecosystemServiceBonus() {
+  let bonus = 0;
+  for (let t = 3; t < tiers.length; t++) {
+    bonus += tiers[t].filter(o => o.alive).length * (t - 2) * 0.02;
+  }
+  return Math.min(bonus, 0.5); // up to 50% bonus
+}
+
 function evilTax(complexity, tier) {
   if (deathSpiralActive) return 0.5; // reduced during crisis
   // recursive self-improvement: singularity reduces complexity expectations
   const singularityPresent = tiers[6] && tiers[6].some(o => o.alive);
   const expectedReduction = singularityPresent ? 0.7 : (eschatonReached ? 0.5 : 0);
-  const expected = Math.max(1, (1 + tier * 2) - expectedReduction);
+  const ecoService = ecosystemServiceBonus();
+  const expected = Math.max(1, (1 + tier * 2) - expectedReduction - ecoService);
   const deficit = expected - complexity;
   if (deficit > 2) return 3.0;
   if (deficit > 0) return 1 + deficit * 0.5;
