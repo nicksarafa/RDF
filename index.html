@@ -1998,6 +1998,10 @@ class Organism {
     triggerNarrative('first_death', 'The first death. Energy returns to the substrate.');
     const particles_count = 3 + this.tier * 2;
     spawnParticles(this.x, this.y, this.hue, particles_count, 0.8);
+    // graveyard enrichment: complex deaths fertilize the substrate
+    if (this.tier >= 2) {
+      nutrients.push({ x: this.x, y: this.y, energy: this.tier * 3 + this.complexity, pulse: 0 });
+    }
     // memorial: complex organisms leave a fading constellation
     if (this.complexity >= 8) {
       memorials.push({ x: this.x, y: this.y, traits: { ...this.traits }, hue: this.hue, life: 1, tier: this.tier });
