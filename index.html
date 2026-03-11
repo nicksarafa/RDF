@@ -2006,6 +2006,17 @@ class Organism {
       }
     }
 
+    // Genome compression: complex organisms prune vestigial traits
+    if (this.tier >= 3 && Math.random() < 0.003) {
+      const weakTraits = Object.entries(this.traits).filter(([,v]) => v > 0 && v < 0.5);
+      if (weakTraits.length > 2) {
+        const [vestigial] = weakTraits[Math.random() * weakTraits.length | 0];
+        delete this.traits[vestigial];
+        this.maxEnergy = TIER_CONFIG[this.tier].baseEnergy + calcComplexity(this.traits) * (5 + this.tier * 3);
+        triggerNarrative('genome_compression', 'The useless is discarded. The genome remembers only what matters.');
+      }
+    }
+
     if (this.tier < 6) {
       const predTier = this.tier + 1;
       if (tiers[predTier]) {
