@@ -1738,6 +1738,22 @@ class Organism {
         this.huntMemX = nearest.x; this.huntMemY = nearest.y;
         predationFlashes.push({ x1: this.x, y1: this.y, x2: nearest.x, y2: nearest.y, hue: this.hue, life: 1 });
         if (this.tier === 1) triggerNarrative('first_hunt', 'The first predator. Complexity feeds on simplicity.');
+        // social learning: nearby same-species observers learn the killer's technique
+        if (has(this.traits, 'memory') > 0.3 && has(this.traits, 'signal') > 0.2) {
+          for (const obs of tiers[this.tier]) {
+            if (obs === this || !obs.alive || obs.speciesTag !== this.speciesTag) continue;
+            if (dist2(this, obs) < 100) {
+              obs.huntMemX = nearest.x; obs.huntMemY = nearest.y;
+              // small chance to copy a hunting trait
+              if (Math.random() < 0.05) {
+                const huntTraits = ['speed', 'vision', 'memory'];
+                const t = huntTraits[Math.random() * 3 | 0];
+                if (has(this.traits, t) > has(obs.traits, t)) obs.traits[t] = (obs.traits[t] || 0) + 1;
+              }
+              break;
+            }
+          }
+        }
         nearest.die();
       }
     } else {
