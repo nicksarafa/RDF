@@ -5083,6 +5083,25 @@ function frame(time) {
   drawGreatFilter();
   drawConvergenceFlashes(dt);
   drawConstellation(t);
+  // Aurora borealis: high-complexity ecosystems shimmer
+  if (highestTier >= 5) {
+    ctx.save();
+    const auroraIntensity = (highestTier - 4) * 0.03;
+    for (let i = 0; i < 3; i++) {
+      const wave = Math.sin(t * 0.3 + i * 2.1) * W * 0.15;
+      const y = 40 + i * 20 + Math.sin(t * 0.5 + i) * 10;
+      const grad = ctx.createLinearGradient(W * 0.2 + wave, 0, W * 0.8 + wave, 0);
+      const hue1 = (120 + t * 10 + i * 60) % 360;
+      const hue2 = (hue1 + 60) % 360;
+      grad.addColorStop(0, `hsla(${hue1}, 70%, 50%, 0)`);
+      grad.addColorStop(0.3, `hsla(${hue1}, 70%, 50%, ${auroraIntensity})`);
+      grad.addColorStop(0.7, `hsla(${hue2}, 70%, 50%, ${auroraIntensity * 0.7})`);
+      grad.addColorStop(1, `hsla(${hue2}, 70%, 50%, 0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y - 15, W, 30);
+    }
+    ctx.restore();
+  }
   // Adaptive radiation timer and visual
   if (radiationActive) {
     radiationTimer--;
