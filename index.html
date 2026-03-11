@@ -338,6 +338,7 @@ let globalComplexity = 0;
 
 // ── ECOSYSTEM MILESTONES ─────────────────────
 let totalGenerations = 0; // total reproduction events
+let armsRaceEscalations = 0; // predator-prey trait escalation events
 let milestoneLevel = 0;
 const MILESTONES = [
   { gens: 100,  buff: 'nutrient', desc: 'First Hundred: the substrate enriches', mult: 1.05 },
@@ -2085,6 +2086,10 @@ class Organism {
           triggerNarrative('endosymbiosis', 'The predator does not merely eat. It absorbs. Two genomes become one.');
         }
         nearest.die();
+        // arms race escalation: predator capabilities outpacing prey defenses
+        if (has(this.traits, 'vision') > 2 || has(this.traits, 'speed') > 2) {
+          armsRaceEscalations++;
+        }
       }
     } else {
       if (this.tier >= 2 && this.energy < this.maxEnergy * 0.35) {
@@ -3200,6 +3205,11 @@ function updateStats(dt) {
   const phaseColors = { genesis: '180', crisis: '0', proliferation: '90', diversification: '200',
     cambrian_explosion: '280', golden_age: '50', upheaval: '15', transcendence: '300' };
   parts.push('<span style="color:hsla(' + (phaseColors[ecosystemPhase] || '180') + ',40%,55%,0.3)">' + ecosystemPhase.replace('_', ' ') + '</span>');
+  parts.push('<span style="color:rgba(255,255,255,0.2)">gen: ' + totalGenerations + '</span>');
+  if (armsRaceEscalations > 0) {
+    parts.push('<span style="color:hsla(0,45%,55%,0.4)">arms race: ' + armsRaceEscalations + '</span>');
+  }
+  parts.push('<span style="color:rgba(255,255,255,0.15)">timeline: ' + evolutionaryTimeline.length + '</span>');
 
   statsEl.innerHTML = parts.join('');
 
