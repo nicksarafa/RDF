@@ -282,6 +282,21 @@ let announceTimer = 0;
 let gameTime = 0;
 let genesisTime = 0;
 
+// ── THE GREAT FILTER ────────────────────────────
+// At certain tiers, life must pass through a bottleneck.
+// Only ecosystems with sufficient diversity and resilience survive.
+const GREAT_FILTERS = {
+  3: { name: 'The Oxygen Crisis', survivalRate: 0.4, minDiversity: 3,
+       desc: 'Oxygen poisons the world. Only the adapted survive.' },
+  5: { name: 'The Fermi Bottleneck', survivalRate: 0.25, minDiversity: 5,
+       desc: 'Intelligence is easy. Wisdom is the filter.' },
+  7: { name: 'The Final Filter', survivalRate: 0.15, minDiversity: 7,
+       desc: 'To touch infinity, almost everything must be left behind.' }
+};
+let greatFilterActive = false;
+let greatFilterTimer = 0;
+let greatFilterTier = 0;
+
 const TIER_ICONS = ['\u269B', '\u25EF', '\u2295', '\u273F', '\u2B21', '\u2726', '\u2605', '\u221E'];
 
 // ── COMPLEXITY MEMORY ───────────────────────────
@@ -2468,11 +2483,39 @@ class Organism {
     if (!achieved.has(newTier)) {
       achieved.add(newTier);
       highestTier = newTier;
+      // ── GREAT FILTER CHECK ──
+      if (GREAT_FILTERS[newTier] && !greatFilterActive) {
+        const filter = GREAT_FILTERS[newTier];
+        greatFilterActive = true;
+        greatFilterTimer = 180; // 3 seconds of crisis
+        greatFilterTier = newTier;
+        triggerNarrative('great_filter', filter.name + ': ' + filter.desc);
+        announce(filter.name, filter.desc);
+        // Count unique species as diversity measure
+        const speciesCount = Object.keys(speciesRegistry).length;
+        const diversityMet = speciesCount >= filter.minDiversity;
+        // Kill organisms — but spare the complex and the diverse
+        for (let i = organisms.length - 1; i >= 0; i--) {
+          const org = organisms[i];
+          if (!org.alive) continue;
+          // Higher complexity = better survival odds
+          const complexityBonus = org.tier / 7;
+          const survivalChance = filter.survivalRate + complexityBonus * 0.3;
+          // Diversity bonus: if ecosystem is diverse enough, everyone gets a boost
+          const finalChance = diversityMet ? Math.min(survivalChance + 0.2, 0.95) : survivalChance;
+          if (Math.random() > finalChance) {
+            org.die();
+          }
+        }
+        // The filter enriches — survivors inherit a changed world
+        initNutrients();
+        for (let i = 0; i < 8; i++) spawnNutrientCluster();
+      }
       if (newTier === 7) {
         announce('The ecosystem dreamed itself into infinity.', '');
         eschatonReached = true;
         eschatonTime = 0;
-      } else if (!eschatonReached) {
+      } else if (!eschatonReached && !GREAT_FILTERS[newTier]) {
         const trans = TRANSITIONS[newTier];
         if (trans) announce(trans.name, trans.desc);
       }
@@ -4284,6 +4327,31 @@ function drawLineageLines() {
 }
 
 // ── RESILIENCE RING ──────────────────────────────
+function drawGreatFilter() {
+  if (!greatFilterActive) return;
+  greatFilterTimer--;
+  if (greatFilterTimer <= 0) { greatFilterActive = false; return; }
+  const intensity = greatFilterTimer / 180;
+  const pulse = Math.sin(greatFilterTimer * 0.3) * 0.5 + 0.5;
+  ctx.save();
+  // Red pulsing vignette
+  const grad = ctx.createRadialGradient(W/2, H/2, W*0.2, W/2, H/2, W*0.8);
+  grad.addColorStop(0, `rgba(180, 0, 0, 0)`);
+  grad.addColorStop(1, `rgba(180, 0, 0, ${intensity * pulse * 0.4})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  // Filter name text
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${24 + pulse * 8}px monospace`;
+  ctx.fillStyle = `rgba(255, 60, 60, ${intensity * 0.9})`;
+  const filterName = GREAT_FILTERS[greatFilterTier]?.name || 'THE GREAT FILTER';
+  ctx.fillText(filterName, W/2, H/2 - 20);
+  ctx.font = '14px monospace';
+  ctx.fillStyle = `rgba(255, 120, 120, ${intensity * 0.7})`;
+  ctx.fillText('Only the complex survive.', W/2, H/2 + 15);
+  ctx.restore();
+}
+
 function drawResilienceRing() {
   let totalOrg = 0;
   for (let t = 0; t < tiers.length; t++) totalOrg += tiers[t].length;
@@ -4455,6 +4523,7 @@ function frame(time) {
   ctx.restore(); // end zoom transform
 
   drawResilienceRing();
+  drawGreatFilter();
   drawFoodWeb();
   drawPhyloTree();
   updateStats(dt);
