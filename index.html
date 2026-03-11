@@ -311,6 +311,32 @@ let extinctionPulseIntensity = 0;
 
 let globalComplexity = 0;
 
+// ── ECOSYSTEM MILESTONES ─────────────────────
+let totalGenerations = 0; // total reproduction events
+let milestoneLevel = 0;
+const MILESTONES = [
+  { gens: 100,  buff: 'nutrient', desc: 'First Hundred: the substrate enriches', mult: 1.05 },
+  { gens: 500,  buff: 'mutation', desc: 'Five Hundred: mutation accelerates', mult: 1.1 },
+  { gens: 2000, buff: 'merge',    desc: 'Two Thousand: merge barriers soften', mult: 0.9 },
+  { gens: 5000, buff: 'energy',   desc: 'Five Thousand: energy efficiency rises', mult: 1.15 },
+  { gens: 10000,buff: 'all',      desc: 'Ten Thousand: the ecosystem transcends', mult: 1.2 },
+];
+const milestoneBuffs = { nutrient: 1, mutation: 1, merge: 1, energy: 1 };
+
+function checkMilestones() {
+  while (milestoneLevel < MILESTONES.length && totalGenerations >= MILESTONES[milestoneLevel].gens) {
+    const m = MILESTONES[milestoneLevel];
+    if (m.buff === 'all') {
+      milestoneBuffs.nutrient *= m.mult; milestoneBuffs.mutation *= m.mult;
+      milestoneBuffs.merge *= m.mult; milestoneBuffs.energy *= m.mult;
+    } else {
+      milestoneBuffs[m.buff] *= m.mult;
+    }
+    triggerNarrative('milestone_' + milestoneLevel, m.desc);
+    milestoneLevel++;
+  }
+}
+
 // ── ENDGAME STATE ─────────────────────────────
 let eschatonReached = false;
 let eschatonTime = 0; // time since eschaton was reached
@@ -1247,7 +1273,7 @@ class Organism {
     if (this.tier === 0) {
       const n = nutrientAt(this.x, this.y, t);
       const rootBonus = 1 + has(this.traits, 'root') * 0.4;
-      { const _nG = (0.25 + n * 0.7) * rootBonus * seasonBlend.nutrientMult * dt; this.energy += _nG; energyFromNutrients += _nG; }
+      { const _nG = (0.25 + n * 0.7) * rootBonus * seasonBlend.nutrientMult * milestoneBuffs.nutrient * dt; this.energy += _nG; energyFromNutrients += _nG; }
       if (has(this.traits, 'symbiosis') && Math.random() < 0.005) {
         for (const o of tiers[0]) {
           if (o !== this && o.alive && dist2(this, o) < 40 && o.energy < o.maxEnergy * 0.4) {
@@ -1359,7 +1385,7 @@ class Organism {
     const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005) * seasonBlend.reproMult;
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < cfg.maxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
-      let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult;
+      let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult * milestoneBuffs.mutation;
       let predatorNearby = false;
       const predTier = this.tier + 1;
       if (predTier < tiers.length && tiers[predTier].length > 0) {
@@ -1385,6 +1411,7 @@ class Organism {
       const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits, this.lineageId);
       tiers[this.tier].push(child);
       this.energy *= 0.4;
+      totalGenerations++;
     }
 
     if (this.tier < 7 && this.mergeCooldown <= 0 && complexity >= cfg.mergeThresh && this.energy > this.maxEnergy * 0.8) {
@@ -3094,6 +3121,7 @@ function frame(time) {
   updateFlow(gameTime);
   updateSeasons(dt);
   updateCataclysms(dt);
+  checkMilestones();
   updateExtinctionPulse(dt);
   updateInspirationFields(dt);
   updateCulturalTransmission(dt);
