@@ -1489,6 +1489,20 @@ class Organism {
         }
       }
     }
+
+    // collective intelligence: hive organisms share hunting memory
+    if (has(this.traits, 'hive') && has(this.traits, 'memory') && this.tier >= 3 && Math.random() < 0.01) {
+      for (const ally of tiers[this.tier]) {
+        if (ally === this || !ally.alive || ally.lineageId !== this.lineageId) continue;
+        if (!has(ally.traits, 'hive') || dist2(this, ally) > 100) continue;
+        // share best hunting ground
+        const myN = nutrientAt(this.huntMemX, this.huntMemY, t);
+        const theirN = nutrientAt(ally.huntMemX, ally.huntMemY, t);
+        if (myN > theirN) { ally.huntMemX = this.huntMemX; ally.huntMemY = this.huntMemY; }
+        else if (theirN > myN) { this.huntMemX = ally.huntMemX; this.huntMemY = ally.huntMemY; }
+        break;
+      }
+    }
   }
 
   seekMerge() {
