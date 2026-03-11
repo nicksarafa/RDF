@@ -103,6 +103,17 @@ canvas { display: block; }
   margin-bottom: 3px;
 }
 #sparkline { width: 140px; height: 45px; }
+#complexity-sparkline-wrap {
+  position: fixed; bottom: 72px; right: 16px;
+  pointer-events: none;
+}
+#complexity-sparkline-label {
+  font: 300 8px 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  color: rgba(255,255,255,0.08); text-align: right;
+  margin-bottom: 3px;
+}
+#complexity-sparkline { width: 140px; height: 35px; }
 #age {
   position: fixed; bottom: 16px; left: 16px;
   font: 200 11px 'Helvetica Neue', sans-serif;
@@ -200,6 +211,10 @@ canvas { display: block; }
 </div>
 <div id="timeline"></div>
 <div id="tooltip"></div>
+<div id="complexity-sparkline-wrap">
+  <div id="complexity-sparkline-label">complexity</div>
+  <canvas id="complexity-sparkline"></canvas>
+</div>
 <div id="sparkline-wrap">
   <div id="sparkline-label">population</div>
   <canvas id="sparkline"></canvas>
@@ -233,6 +248,8 @@ const announceEl = document.getElementById('announce');
 const tooltipEl = document.getElementById('tooltip');
 const sparkCanvas = document.getElementById('sparkline');
 const sparkCtx = sparkCanvas.getContext('2d');
+const cSparkCanvas = document.getElementById('complexity-sparkline');
+const cSparkCtx = cSparkCanvas.getContext('2d');
 const ageEl = document.getElementById('age');
 const narrativeEl = document.getElementById('narrative');
 const eventLogEl = document.getElementById('event-log');
@@ -434,6 +451,8 @@ let extinctionPulseActive = false;
 let extinctionPulseIntensity = 0;
 
 let globalComplexity = 0;
+const COMPLEXITY_HISTORY_LEN = 120;
+const complexityHistory = new Array(COMPLEXITY_HISTORY_LEN).fill(0);
 
 // ── ECOSYSTEM MILESTONES ─────────────────────
 let totalGenerations = 0; // total reproduction events
@@ -3348,6 +3367,28 @@ function updateSparkline() {
   }
 }
 
+function updateComplexitySparkline() {
+  const dpr = window.devicePixelRatio || 1;
+  const sw = 140 * dpr, sh = 35 * dpr;
+  cSparkCanvas.width = sw;
+  cSparkCanvas.height = sh;
+  cSparkCanvas.style.width = '140px';
+  cSparkCanvas.style.height = '35px';
+  cSparkCtx.clearRect(0, 0, sw, sh);
+  let maxC = 1;
+  for (const v of complexityHistory) { if (v > maxC) maxC = v; }
+  cSparkCtx.beginPath();
+  for (let k = 0; k < complexityHistory.length; k++) {
+    const x = (k / (COMPLEXITY_HISTORY_LEN - 1)) * sw;
+    const y = sh - (complexityHistory[k] / maxC) * (sh - 2) - 1;
+    k === 0 ? cSparkCtx.moveTo(x, y) : cSparkCtx.lineTo(x, y);
+  }
+  const hue = 40 + highestTier * 30;
+  cSparkCtx.strokeStyle = `hsla(${hue}, 60%, 60%, 0.6)`;
+  cSparkCtx.lineWidth = dpr * 1.2;
+  cSparkCtx.stroke();
+}
+
 // ── STATS ────────────────────────────────────────
 let statsTimer = 0;
 let peakComplexity = 0;
@@ -3492,6 +3533,7 @@ function updateStats(dt) {
       if (popHistory[tier].length > POP_HISTORY_LEN) popHistory[tier].shift();
     }
     updateSparkline();
+    updateComplexitySparkline();
   }
 
   // Ecosystem Age
@@ -4687,6 +4729,12 @@ function frame(time) {
     }
   }
   globalComplexity = count > 0 ? total / count : 0;
+
+  // Track complexity history for sparkline
+  if (Math.floor(gameTime * 60) % 6 === 0) { // sample every ~6 frames
+    complexityHistory.push(globalComplexity);
+    if (complexityHistory.length > COMPLEXITY_HISTORY_LEN) complexityHistory.shift();
+  }
 
   // update audio drone and extinction rumble
   if (audio.initialized) {
