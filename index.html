@@ -162,6 +162,24 @@ canvas { display: block; }
   pointer-events: none;
   opacity: 0; transition: opacity 0.6s;
 }
+#event-notification {
+  position: fixed; top: 16px; right: 16px;
+  font: 300 11px 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.08em;
+  color: rgba(255,255,255,0.6);
+  pointer-events: none;
+  opacity: 0; transition: opacity 0.8s;
+  text-align: right;
+}
+#event-notification .event-name {
+  font-size: 13px; font-weight: 400;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  margin-bottom: 2px;
+}
+#event-notification .event-sub {
+  font-size: 9px; color: rgba(255,255,255,0.25);
+  letter-spacing: 0.06em;
+}
 </style>
 </head>
 <body>
@@ -181,6 +199,7 @@ canvas { display: block; }
 <div id="narrative"></div>
 <div id="audio-prompt"><span>click to begin</span></div>
 <div id="mute-indicator"></div>
+<div id="event-notification"><div class="event-name"></div><div class="event-sub"></div></div>
 <script>
 // ═══════════════════════════════════════════════════
 //  ∞  M A J O R   E V O L U T I O N A R Y
@@ -302,6 +321,19 @@ const POP_HISTORY_LEN = 120;
 const popHistory = [];
 for (let i = 0; i < 8; i++) popHistory.push([]);
 let popHistoryTimer = 0;
+
+// ── LINEAGE TRACKING ────────────────────────────
+let nextLineageId = 1;
+const lineageCounts = new Map(); // lineageId -> living member count
+
+function registerLineage(id) {
+  lineageCounts.set(id, (lineageCounts.get(id) || 0) + 1);
+}
+function unregisterLineage(id) {
+  const c = (lineageCounts.get(id) || 1) - 1;
+  if (c <= 0) lineageCounts.delete(id);
+  else lineageCounts.set(id, c);
+}
 
 // ── MOUSE STATE ────────────────────────────────
 let mouseX = 0, mouseY = 0;
@@ -676,7 +708,7 @@ const TIER_CONFIG = [
 const tiers = [[], [], [], [], [], [], [], []];
 
 class Organism {
-  constructor(tier, x, y, traits) {
+  constructor(tier, x, y, traits, lineageId, parentLineages) {
     const cfg = TIER_CONFIG[tier];
     this.tier = tier;
     this.x = x; this.y = y;
@@ -685,7 +717,11 @@ class Organism {
     this.energy = cfg.baseEnergy * 0.6;
     this.maxEnergy = cfg.baseEnergy + calcComplexity(this.traits) * (5 + tier * 3);
     this.size = cfg.baseSize;
-    this.hue = rand(cfg.hueRange[0], cfg.hueRange[1]);
+    this.lineageId = lineageId || nextLineageId++;
+    this.parentLineages = parentLineages || null;
+    registerLineage(this.lineageId);
+    const lineageHueOffset = (this.lineageId * 37) % 360;
+    this.hue = (rand(cfg.hueRange[0], cfg.hueRange[1]) + lineageHueOffset) % 360;
     this.age = 0;
     this.alive = true;
     this.wanderAngle = rand(0, Math.PI * 2);
@@ -838,7 +874,7 @@ class Organism {
       const inspiration = getInspirationAt(this.x, this.y);
       mutationRate += inspiration * 0.3;
       const childTraits = mutate(this.traits, mutationRate);
-      const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits);
+      const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits, this.lineageId);
       tiers[this.tier].push(child);
       this.energy *= 0.4;
     }
@@ -954,7 +990,8 @@ class Organism {
     const mx = (this.x + partner.x) / 2;
     const my = (this.y + partner.y) / 2;
 
-    const evolved = new Organism(newTier, mx, my, newTraits);
+    const mergeParentLineages = [this.lineageId, partner.lineageId];
+    const evolved = new Organism(newTier, mx, my, newTraits, undefined, mergeParentLineages);
     evolved.energy = evolved.maxEnergy * 0.7;
     evolved.mergeCooldown = 8;
     tiers[newTier].push(evolved);
@@ -987,6 +1024,7 @@ class Organism {
 
   die() {
     this.alive = false;
+    unregisterLineage(this.lineageId);
     triggerNarrative('first_death', 'The first death. Energy returns to the substrate.');
     const particles_count = 3 + this.tier * 2;
     spawnParticles(this.x, this.y, this.hue, particles_count, 0.8);
@@ -1577,6 +1615,21 @@ function updateStats(dt) {
     }
   }
   parts.push('<span style="color:rgba(255,255,255,0.2)">complexity ' + avgComplexity.toFixed(1) + ' \u00B7 peak ' + peakComplexity.toFixed(1) + '</span>');
+
+  // dominant lineage
+  let domId = 0, domCount = 0, oldestId = Infinity;
+  for (const [lid, cnt] of lineageCounts) {
+    if (cnt > domCount) { domCount = cnt; domId = lid; }
+    if (lid < oldestId) oldestId = lid;
+  }
+  if (domCount > 0) {
+    const domHue = (domId * 37) % 360;
+    parts.push('<span style="color:hsla(' + domHue + ',45%,55%,0.4)">dominant: #' + domId + ' (' + domCount + ')</span>');
+  }
+  if (oldestId < Infinity) {
+    parts.push('<span style="color:rgba(255,255,255,0.2)">oldest: #' + oldestId + '</span>');
+  }
+
   statsEl.innerHTML = parts.join('');
 
   barFill.style.width = Math.min(peakComplexity / 25 * 100, 100) + '%';
@@ -2330,6 +2383,35 @@ document.addEventListener('keydown', function(e) {
 
 // narrative chime is triggered inside triggerNarrative (patched below)
 
+// ── LINEAGE VISUALIZATION ─────────────────────
+function drawLineageLines() {
+  if (!hoveredOrganism || !hoveredOrganism.alive) return;
+  const lid = hoveredOrganism.lineageId;
+  const hx = hoveredOrganism.x, hy = hoveredOrganism.y;
+  ctx.lineWidth = 0.8;
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (o === hoveredOrganism || !o.alive) continue;
+      if (o.lineageId !== lid) continue;
+      const d = Math.hypot(o.x - hx, o.y - hy);
+      const alpha = Math.max(0.02, 0.12 - d * 0.00008);
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(o.x, o.y);
+      ctx.strokeStyle = `hsla(${(lid * 37) % 360}, 50%, 60%, ${alpha})`;
+      ctx.stroke();
+      // small glow on kin
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.size * 2, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.size * 2);
+      g.addColorStop(0, `hsla(${(lid * 37) % 360}, 60%, 65%, 0.15)`);
+      g.addColorStop(1, `hsla(${(lid * 37) % 360}, 60%, 65%, 0)`);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  }
+}
+
 // ── MAIN LOOP ────────────────────────────────────
 let lastTime = 0;
 function frame(time) {
@@ -2415,6 +2497,7 @@ function frame(time) {
   for (let tier = 0; tier < tiers.length; tier++) {
     for (const o of tiers[tier]) o.draw();
   }
+  drawLineageLines();
   drawEschatonGoldenTint();
   drawParticles();
   drawPlayerEffects();
