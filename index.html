@@ -1987,8 +1987,9 @@ class Organism {
         triggerNarrative('epigenetic', 'The scars of the parent become the armor of the child.');
       }
       const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits, this.lineageId);
-      // pass along territorial knowledge
+      // pass along territorial knowledge and transgenerational stress
       child.huntMemX = this.huntMemX; child.huntMemY = this.huntMemY;
+      child.stressLevel = this.stressLevel * 0.5; // transgenerational trauma: offspring inherit half
       tiers[this.tier].push(child);
       this.energy *= 0.4;
       totalGenerations++;
