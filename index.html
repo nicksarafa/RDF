@@ -1696,6 +1696,26 @@ class Organism {
       }
     }
 
+    // horizontal gene transfer: close proximity to higher-tier organisms can transfer traits
+    if (this.tier <= 2 && Math.random() < 0.003) {
+      const donorTier = this.tier + 1;
+      if (donorTier < tiers.length) {
+        for (const donor of tiers[donorTier]) {
+          if (!donor.alive || dist2(this, donor) > 30) continue;
+          const donorTraits = Object.entries(donor.traits).filter(([,v]) => v > 0);
+          if (donorTraits.length > 0) {
+            const [trait, val] = donorTraits[Math.random() * donorTraits.length | 0];
+            if (!has(this.traits, trait)) {
+              this.traits[trait] = Math.min(val, 2);
+              predationFlashes.push({ x1: this.x, y1: this.y, x2: donor.x, y2: donor.y, hue: 180, life: 0.5 });
+              triggerNarrative('hgt', 'A gene jumps between species. DNA is not destiny — it is conversation.');
+            }
+          }
+          break;
+        }
+      }
+    }
+
     if (this.tier === 0) {
       const n = nutrientAt(this.x, this.y, t);
       const rootBonus = 1 + has(this.traits, 'root') * 0.4;
