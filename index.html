@@ -1518,6 +1518,27 @@ class Organism {
         break;
       }
     }
+
+    // bioluminescent communication: attract kin, confuse others
+    if (has(this.traits, 'biolum') && Math.random() < 0.03) {
+      const pulseRange = 80 + has(this.traits, 'biolum') * 30;
+      for (const o of tiers[this.tier]) {
+        if (o === this || !o.alive) continue;
+        const d = dist2(this, o);
+        if (d > pulseRange) continue;
+        const dx = this.x - o.x, dy = this.y - o.y;
+        const len = Math.hypot(dx, dy) || 1;
+        if (o.speciesTag === this.speciesTag) {
+          // attract same species
+          o.vx += (dx / len) * 0.4 * dt;
+          o.vy += (dy / len) * 0.4 * dt;
+        } else {
+          // repel/confuse other species
+          o.vx -= (dx / len) * 0.3 * dt;
+          o.vy -= (dy / len) * 0.3 * dt;
+        }
+      }
+    }
   }
 
   seekMerge() {
