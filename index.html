@@ -265,10 +265,14 @@ const TIER_ICONS = ['\u269B', '\u25EF', '\u2295', '\u273F', '\u2B21', '\u2726', 
 
 // ── COMPLEXITY MEMORY ───────────────────────────
 const complexityMemory = {};
+let allTimeRecord = { complexity: 0, tier: 0, traits: {}, hue: 0, time: 0 };
 
 function recordComplexity(tier, complexity, traits) {
   if (!complexityMemory[tier] || complexity > complexityMemory[tier].maxComplexity) {
     complexityMemory[tier] = { maxComplexity: complexity, bestTraits: { ...traits } };
+  }
+  if (complexity > allTimeRecord.complexity) {
+    allTimeRecord = { complexity, tier, traits: { ...traits }, hue: TIER_CONFIG[tier] ? TIER_CONFIG[tier].hueRange[0] : 0, time: gameTime };
   }
 }
 
@@ -3816,6 +3820,27 @@ function frame(time) {
   if (tiersWithOrganisms >= 4) triggerNarrative('all_tiers', 'The chain of being. Each level holds the next.');
   if (getSpeciesCount() >= 5) triggerNarrative('speciation', 'Speciation. The tree of life branches.');
   if (getSpeciesCount() >= 15) triggerNarrative('biodiversity', 'Biodiversity. A thousand niches, a thousand forms.');
+
+  // all-time record ghost: the most complex organism that ever lived haunts the substrate
+  if (allTimeRecord.complexity > 3) {
+    const ghost = allTimeRecord;
+    const pulse = 0.03 + Math.sin(gameTime * 0.5) * 0.015;
+    const traitKeys = Object.keys(ghost.traits).filter(k => ghost.traits[k] > 0);
+    const cx = W * 0.5, cy = H * 0.85;
+    const r = 20 + ghost.tier * 8;
+    for (let i = 0; i < traitKeys.length; i++) {
+      const angle = (i / traitKeys.length) * Math.PI * 2 + gameTime * 0.05;
+      const tr = r * (0.5 + ghost.traits[traitKeys[i]] * 0.15);
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(angle) * tr, cy + Math.sin(angle) * tr, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${ghost.hue + i * 20}, 40%, 70%, ${pulse})`;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3 + ghost.tier, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${ghost.hue}, 50%, 80%, ${pulse * 1.5})`;
+    ctx.fill();
+  }
 
   drawMergeAnticipation();
   drawSymbioticBonds();
