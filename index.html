@@ -1664,6 +1664,16 @@ class Organism {
         mutationRate *= 2;
       }
       let childTraits = mutate(this.traits, mutationRate);
+      // punctuated equilibrium: rare macromutations create hopeful monsters
+      if (Math.random() < 0.002 && this.tier >= 2) {
+        const newTraits = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < newTraits; i++) {
+          const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+          childTraits[nt] = (childTraits[nt] || 0) + 1 + Math.floor(Math.random() * 2);
+        }
+        spawnParticles(this.x, this.y, 300, 10, 1.5);
+        triggerNarrative('macromutation', 'A hopeful monster is born. Evolution leaps forward.');
+      }
       // niche-biased mutation: environment shapes offspring
       if (Math.random() < 0.15) {
         const n = nutrientAt(this.x, this.y, t);
