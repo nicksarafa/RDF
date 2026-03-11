@@ -1924,6 +1924,33 @@ class Organism {
       }
       triggerNarrative('dreaming', 'The elder dreams. Its visions ripple through lesser minds, seeding possibility.');
     }
+
+    // emergent language: tier 5+ with signal+memory broadcast trait knowledge as "words"
+    if (this.tier >= 5 && has(this.traits, 'signal') > 0.5 && has(this.traits, 'memory') > 0.5 && Math.random() < 0.005) {
+      const vocab = Object.entries(this.traits).filter(([,v]) => v >= 2).map(([k]) => k);
+      if (vocab.length > 0) {
+        const word = vocab[Math.random() * vocab.length | 0];
+        const range = 120 + has(this.traits, 'signal') * 40;
+        let taught = 0;
+        for (let t = Math.max(0, this.tier - 2); t <= this.tier; t++) {
+          for (const listener of tiers[t]) {
+            if (listener === this || !listener.alive) continue;
+            if (dist2(this, listener) > range) continue;
+            if (has(listener.traits, 'memory') > 0.3 && !has(listener.traits, word)) {
+              listener.traits[word] = 1;
+              taught++;
+              if (taught >= 3) break;
+            }
+          }
+          if (taught >= 3) break;
+        }
+        if (taught > 0) {
+          // visual: expanding ring of "words" (colored arcs)
+          particles.push({ x: this.x, y: this.y, vx: 0, vy: 0, life: 1, decay: 0.02, size: range * 0.3, hue: (this.hue + 60) % 360 });
+          triggerNarrative('language', `A word is spoken. ${taught} minds understand for the first time.`);
+        }
+      }
+    }
   }
 
   seekMerge() {
