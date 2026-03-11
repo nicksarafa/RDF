@@ -454,6 +454,10 @@ let globalComplexity = 0;
 const COMPLEXITY_HISTORY_LEN = 120;
 const complexityHistory = new Array(COMPLEXITY_HISTORY_LEN).fill(0);
 
+// ── ECOLOGICAL DEBT ──────────────────────────
+let ecologicalDebt = 0; // accumulates when consumption exceeds regeneration
+let debtCorrectionCount = 0;
+
 // ── ECOSYSTEM MILESTONES ─────────────────────
 let totalGenerations = 0; // total reproduction events
 let armsRaceEscalations = 0; // predator-prey trait escalation events
@@ -4911,6 +4915,28 @@ function frame(time) {
     cull(tiers[tier]);
   }
   updateParticles(dt);
+
+  // Ecological debt: overshoot consumes future resources
+  let totalPop = 0;
+  for (let t = 0; t < tiers.length; t++) totalPop += tiers[t].length;
+  const carryingCap = dynamicMaxPop(0) + dynamicMaxPop(1) + dynamicMaxPop(2);
+  if (totalPop > carryingCap * 0.9) {
+    ecologicalDebt += (totalPop / carryingCap - 0.9) * 0.1 * dt;
+  } else {
+    ecologicalDebt = Math.max(0, ecologicalDebt - 0.005 * dt);
+  }
+  if (ecologicalDebt > 10) {
+    // Debt correction: ecosystem crash
+    ecologicalDebt = 0;
+    debtCorrectionCount++;
+    for (let t = 0; t < tiers.length; t++) {
+      for (const o of tiers[t]) {
+        if (o.alive && Math.random() < 0.3) o.energy *= 0.3;
+      }
+    }
+    triggerNarrative('ecological_debt', 'The debt comes due. The substrate cannot sustain this abundance. Life pays in death.');
+    addConstellationStar('Debt ' + debtCorrectionCount, 0); // red star for crash
+  }
 
   // compute global complexity for environmental ratchet
   let total = 0, count = 0;
