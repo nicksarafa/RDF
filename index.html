@@ -1977,8 +1977,20 @@ class Organism {
       const emergentTrait = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
       if (!has(this.traits, emergentTrait)) {
         this.traits[emergentTrait] = 1;
+        this.lastMutationAge = this.age; // Red Queen: plasticity counts as evolution
         this.maxEnergy = TIER_CONFIG[this.tier].baseEnergy + calcComplexity(this.traits) * (5 + this.tier * 3);
         triggerNarrative('plasticity', 'Under pressure, hidden code activates. The genome remembers what it never learned.');
+      }
+    }
+    // Baldwin Effect: if an organism has survived long with a plastic trait,
+    // boost it — learned behavior becomes genetic over time
+    if (this.age > 200 && this.stressLevel < 1 && Math.random() < 0.002) {
+      const weakTraits = Object.entries(this.traits).filter(([,v]) => v === 1);
+      if (weakTraits.length > 0) {
+        const [trait] = weakTraits[Math.random() * weakTraits.length | 0];
+        this.traits[trait] = 2; // plastic adaptation becomes hardwired
+        this.lastMutationAge = this.age;
+        triggerNarrative('baldwin_effect', 'What was learned becomes inherited. Nurture rewrites nature.');
       }
     }
 
