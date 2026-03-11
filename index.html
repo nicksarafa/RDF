@@ -1664,6 +1664,37 @@ class Organism {
         }
       }
     }
+
+    // dreaming: tier 5+ organisms in golden age emit guided inspiration
+    if (this.tier >= 5 && ecosystemPhase === 'golden_age' && Math.random() < 0.003) {
+      // dream emits a directed inspiration field that biases nearby mutations
+      const dreamRadius = 150 + this.tier * 50;
+      spawnInspirationField(this.x, this.y, this.tier);
+      // emit dream particles — ethereal wisps that drift outward
+      for (let i = 0; i < 5; i++) {
+        const a = rand(0, Math.PI * 2);
+        const dreamHue = (this.hue + rand(-30, 30) + 360) % 360;
+        particles.push({
+          x: this.x, y: this.y,
+          vx: Math.cos(a) * rand(0.3, 1.5), vy: Math.sin(a) * rand(0.3, 1.5),
+          life: 1, decay: rand(0.003, 0.008), size: rand(2, 5), hue: dreamHue
+        });
+      }
+      // share best traits to nearby lower-tier organisms (dream teaching)
+      const bestTrait = Object.entries(this.traits).sort((a, b) => b[1] - a[1])[0];
+      if (bestTrait) {
+        for (let t = 0; t < this.tier; t++) {
+          for (const o of tiers[t]) {
+            if (!o.alive || dist2(this, o) > dreamRadius) continue;
+            if (!has(o.traits, bestTrait[0]) && Math.random() < 0.05) {
+              o.traits[bestTrait[0]] = 1;
+              break;
+            }
+          }
+        }
+      }
+      triggerNarrative('dreaming', 'The elder dreams. Its visions ripple through lesser minds, seeding possibility.');
+    }
   }
 
   seekMerge() {
