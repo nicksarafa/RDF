@@ -2,139 +2,487 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Fluid</title>
+<title>Ecosystem</title>
 <style>
 * { margin: 0; padding: 0; }
-canvas { display: block; width: 100vw; height: 100vh; }
+body { background: #0a0e14; overflow: hidden; }
+canvas { display: block; }
+#stats {
+  position: fixed; top: 16px; left: 16px;
+  font: 12px/1.6 monospace; color: rgba(255,255,255,0.5);
+  pointer-events: none;
+}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="stats"></div>
 <script>
 const canvas = document.getElementById('c');
-const gl = canvas.getContext('webgl');
+const ctx = canvas.getContext('2d');
+const stats = document.getElementById('stats');
 
+let W, H;
 function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-  gl.viewport(0, 0, canvas.width, canvas.height);
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
 }
 resize();
 window.addEventListener('resize', resize);
 
-const vert = `
-attribute vec2 pos;
-void main() { gl_Position = vec4(pos, 0.0, 1.0); }
-`;
+// --- CONFIG ---
+const PLANT_MAX = 300;
+const HERB_MAX = 120;
+const PRED_MAX = 40;
+const PLANT_SPAWN_RATE = 0.08;
+const NUTRIENT_CLUSTERS = 5;
 
-const frag = `
-precision highp float;
-uniform float u_time;
-uniform vec2 u_res;
+// --- UTILS ---
+const rand = (a, b) => Math.random() * (b - a) + a;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const wrap = (v, max) => ((v % max) + max) % max;
 
-// simplex-ish noise
-vec3 mod289(vec3 x) { return x - floor(x * (1.0/289.0)) * 289.0; }
-vec2 mod289(vec2 x) { return x - floor(x * (1.0/289.0)) * 289.0; }
-vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
-
-float snoise(vec2 v) {
-  const vec4 C = vec4(0.211324865405187, 0.366025403784439,
-                     -0.577350269189626, 0.024390243902439);
-  vec2 i = floor(v + dot(v, C.yy));
-  vec2 x0 = v - i + dot(i, C.xx);
-  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-  vec4 x12 = x0.xyxy + C.xxzz;
-  x12.xy -= i1;
-  i = mod289(i);
-  vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-  vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
-  m = m*m; m = m*m;
-  vec3 x = 2.0 * fract(p * C.www) - 1.0;
-  vec3 h = abs(x) - 0.5;
-  vec3 ox = floor(x + 0.5);
-  vec3 a0 = x - ox;
-  m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);
-  vec3 g;
-  g.x = a0.x * x0.x + h.x * x0.y;
-  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
-  return 130.0 * dot(m, g);
+// --- FLOW FIELD (fluid substrate) ---
+const GRID = 40;
+let cols, rows, flowField;
+function initFlow() {
+  cols = Math.ceil(W / GRID);
+  rows = Math.ceil(H / GRID);
+  flowField = new Float32Array(cols * rows * 2);
 }
+initFlow();
 
-float fbm(vec2 p, float t) {
-  float f = 0.0;
-  float amp = 0.5;
-  for (int i = 0; i < 6; i++) {
-    f += amp * snoise(p);
-    p = p * 2.1 + vec2(t * 0.15, t * 0.12);
-    amp *= 0.5;
+function updateFlow(t) {
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 2;
+      const n1 = Math.sin(x * 0.06 + t * 0.3) * Math.cos(y * 0.08 + t * 0.2);
+      const n2 = Math.cos(x * 0.07 - t * 0.25) * Math.sin(y * 0.05 + t * 0.35);
+      flowField[i] = n1 * 0.8;
+      flowField[i + 1] = n2 * 0.8;
+    }
   }
-  return f;
 }
 
-void main() {
-  vec2 uv = gl_FragCoord.xy / u_res;
-  float aspect = u_res.x / u_res.y;
-  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-  float t = u_time * 0.3;
-
-  // domain warping for fluid look
-  float n1 = fbm(p * 3.0 + vec2(t * 0.4, t * 0.3), t);
-  float n2 = fbm(p * 3.0 + vec2(n1 * 1.2 + t * 0.1, n1 * 0.9 - t * 0.2), t);
-  float n3 = fbm(p * 3.0 + vec2(n2 * 1.3 - t * 0.15, n2 * 1.1 + t * 0.25), t);
-
-  // color
-  vec3 c1 = vec3(0.05, 0.02, 0.15);
-  vec3 c2 = vec3(0.1, 0.3, 0.6);
-  vec3 c3 = vec3(0.0, 0.6, 0.7);
-  vec3 c4 = vec3(0.9, 0.4, 0.2);
-  vec3 c5 = vec3(1.0, 0.85, 0.6);
-
-  float blend = n3 * 0.5 + 0.5;
-  vec3 col;
-  if (blend < 0.25) col = mix(c1, c2, blend * 4.0);
-  else if (blend < 0.5) col = mix(c2, c3, (blend - 0.25) * 4.0);
-  else if (blend < 0.75) col = mix(c3, c4, (blend - 0.5) * 4.0);
-  else col = mix(c4, c5, (blend - 0.75) * 4.0);
-
-  // subtle vignette
-  float vig = 1.0 - 0.4 * length(uv - 0.5);
-  col *= vig;
-
-  gl_FragColor = vec4(col, 1.0);
-}
-`;
-
-function compile(type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  return s;
+function getFlow(x, y) {
+  const gx = Math.floor(x / GRID) % cols;
+  const gy = Math.floor(y / GRID) % rows;
+  const i = (((gy % rows) + rows) % rows * cols + ((gx % cols) + cols) % cols) * 2;
+  return { x: flowField[i] || 0, y: flowField[i + 1] || 0 };
 }
 
-const prog = gl.createProgram();
-gl.attachShader(prog, compile(gl.VERTEX_SHADER, vert));
-gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag));
-gl.linkProgram(prog);
-gl.useProgram(prog);
+// --- NUTRIENT MAP ---
+let nutrients = [];
+function initNutrients() {
+  nutrients = [];
+  for (let i = 0; i < NUTRIENT_CLUSTERS; i++) {
+    nutrients.push({
+      x: rand(W * 0.1, W * 0.9),
+      y: rand(H * 0.1, H * 0.9),
+      r: rand(80, 200),
+      strength: rand(0.5, 1),
+      drift: rand(0.0002, 0.001),
+      phase: rand(0, Math.PI * 2)
+    });
+  }
+}
+initNutrients();
 
-const buf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+function nutrientAt(x, y, t) {
+  let n = 0;
+  for (const c of nutrients) {
+    const cx = c.x + Math.sin(t * c.drift * 500 + c.phase) * 60;
+    const cy = c.y + Math.cos(t * c.drift * 400 + c.phase) * 60;
+    const d = Math.hypot(x - cx, y - cy);
+    if (d < c.r) n += c.strength * (1 - d / c.r);
+  }
+  return Math.min(n, 1);
+}
 
-const posLoc = gl.getAttribLocation(prog, 'pos');
-gl.enableVertexAttribArray(posLoc);
-gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+// --- ORGANISMS ---
+const plants = [];
+const herbivores = [];
+const predators = [];
+const particles = []; // decay particles
 
-const uTime = gl.getUniformLocation(prog, 'u_time');
-const uRes = gl.getUniformLocation(prog, 'u_res');
+class Plant {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.energy = 5;
+    this.maxEnergy = rand(15, 40);
+    this.size = 2;
+    this.age = 0;
+    this.hue = rand(100, 160);
+    this.alive = true;
+  }
+  update(t, dt) {
+    this.age += dt;
+    const n = nutrientAt(this.x, this.y, t);
+    this.energy += (0.3 + n * 0.8) * dt;
+    if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
+    this.size = 2 + (this.energy / this.maxEnergy) * 6;
+    // reproduce
+    if (this.energy > this.maxEnergy * 0.9 && plants.length < PLANT_MAX && Math.random() < 0.005) {
+      const angle = rand(0, Math.PI * 2);
+      const d = rand(20, 60);
+      plants.push(new Plant(this.x + Math.cos(angle) * d, this.y + Math.sin(angle) * d));
+      this.energy *= 0.5;
+    }
+    // subtle flow drift
+    const f = getFlow(this.x, this.y);
+    this.x += f.x * 0.3 * dt;
+    this.y += f.y * 0.3 * dt;
+    this.x = wrap(this.x, W);
+    this.y = wrap(this.y, H);
+  }
+  draw() {
+    const pulse = 1 + Math.sin(this.age * 3) * 0.15;
+    const s = this.size * pulse;
+    const alpha = Math.min(this.age * 2, 0.8);
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, s, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${this.hue}, 60%, 45%, ${alpha})`;
+    ctx.fill();
+    // glow
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, s * 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${this.hue}, 50%, 40%, ${alpha * 0.1})`;
+    ctx.fill();
+  }
+}
 
-function frame(t) {
-  gl.uniform1f(uTime, t * 0.001);
-  gl.uniform2f(uRes, canvas.width, canvas.height);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+class Herbivore {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.vx = rand(-1, 1); this.vy = rand(-1, 1);
+    this.energy = 30;
+    this.maxEnergy = 80;
+    this.size = 4;
+    this.age = 0;
+    this.alive = true;
+    this.wanderAngle = rand(0, Math.PI * 2);
+    this.hue = rand(180, 220);
+  }
+  update(t, dt) {
+    this.age += dt;
+    this.energy -= 0.15 * dt;
+    if (this.energy <= 0) { this.die(); return; }
+
+    // seek nearest plant
+    let nearest = null, nd = Infinity;
+    for (const p of plants) {
+      if (!p.alive) continue;
+      const d = dist(this, p);
+      if (d < nd) { nd = d; nearest = p; }
+    }
+
+    if (nearest && nd < 200) {
+      const dx = nearest.x - this.x, dy = nearest.y - this.y;
+      const len = Math.hypot(dx, dy) || 1;
+      this.vx += (dx / len) * 2 * dt;
+      this.vy += (dy / len) * 2 * dt;
+      // eat
+      if (nd < this.size + nearest.size) {
+        this.energy = Math.min(this.energy + nearest.energy * 0.6, this.maxEnergy);
+        nearest.alive = false;
+        spawnParticles(nearest.x, nearest.y, nearest.hue, 3);
+      }
+    } else {
+      // wander
+      this.wanderAngle += rand(-0.5, 0.5) * dt;
+      this.vx += Math.cos(this.wanderAngle) * 0.5 * dt;
+      this.vy += Math.sin(this.wanderAngle) * 0.5 * dt;
+    }
+
+    // flee from predators
+    for (const p of predators) {
+      const d = dist(this, p);
+      if (d < 120) {
+        const dx = this.x - p.x, dy = this.y - p.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const force = (120 - d) / 120 * 3;
+        this.vx += (dx / len) * force * dt;
+        this.vy += (dy / len) * force * dt;
+      }
+    }
+
+    // flow field
+    const f = getFlow(this.x, this.y);
+    this.vx += f.x * 0.5 * dt;
+    this.vy += f.y * 0.5 * dt;
+
+    // damping
+    const speed = Math.hypot(this.vx, this.vy);
+    const maxSpeed = 3;
+    if (speed > maxSpeed) { this.vx *= maxSpeed / speed; this.vy *= maxSpeed / speed; }
+    this.vx *= 0.98; this.vy *= 0.98;
+
+    this.x += this.vx * dt; this.y += this.vy * dt;
+    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
+    this.size = 3 + (this.energy / this.maxEnergy) * 4;
+
+    // reproduce
+    if (this.energy > this.maxEnergy * 0.8 && herbivores.length < HERB_MAX && Math.random() < 0.003) {
+      herbivores.push(new Herbivore(this.x + rand(-10, 10), this.y + rand(-10, 10)));
+      this.energy *= 0.4;
+    }
+  }
+  die() {
+    this.alive = false;
+    spawnParticles(this.x, this.y, this.hue, 5);
+  }
+  draw() {
+    const alpha = Math.min(this.age, 0.9);
+    const angle = Math.atan2(this.vy, this.vx);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(angle);
+    // body
+    ctx.beginPath();
+    ctx.ellipse(0, 0, this.size * 1.5, this.size, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${this.hue}, 55%, 55%, ${alpha})`;
+    ctx.fill();
+    // eye
+    ctx.beginPath();
+    ctx.arc(this.size * 0.8, -this.size * 0.3, 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,255,255,${alpha * 0.8})`;
+    ctx.fill();
+    ctx.restore();
+    // trail glow
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * 3, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${this.hue}, 40%, 50%, ${alpha * 0.05})`;
+    ctx.fill();
+  }
+}
+
+class Predator {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.vx = rand(-1, 1); this.vy = rand(-1, 1);
+    this.energy = 50;
+    this.maxEnergy = 120;
+    this.size = 6;
+    this.age = 0;
+    this.alive = true;
+    this.wanderAngle = rand(0, Math.PI * 2);
+    this.hue = rand(0, 30);
+    this.huntCooldown = 0;
+  }
+  update(t, dt) {
+    this.age += dt;
+    this.energy -= 0.12 * dt;
+    this.huntCooldown = Math.max(0, this.huntCooldown - dt);
+    if (this.energy <= 0) { this.die(); return; }
+
+    // hunt nearest herbivore
+    let nearest = null, nd = Infinity;
+    for (const h of herbivores) {
+      if (!h.alive) continue;
+      const d = dist(this, h);
+      if (d < nd) { nd = d; nearest = h; }
+    }
+
+    if (nearest && nd < 250) {
+      const dx = nearest.x - this.x, dy = nearest.y - this.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const urgency = this.energy < 40 ? 2.5 : 1.5;
+      this.vx += (dx / len) * urgency * dt;
+      this.vy += (dy / len) * urgency * dt;
+      // catch
+      if (nd < this.size + nearest.size && this.huntCooldown <= 0) {
+        this.energy = Math.min(this.energy + nearest.energy * 0.7, this.maxEnergy);
+        nearest.die();
+        this.huntCooldown = 2;
+      }
+    } else {
+      this.wanderAngle += rand(-0.3, 0.3) * dt;
+      this.vx += Math.cos(this.wanderAngle) * 0.4 * dt;
+      this.vy += Math.sin(this.wanderAngle) * 0.4 * dt;
+    }
+
+    // flow
+    const f = getFlow(this.x, this.y);
+    this.vx += f.x * 0.3 * dt;
+    this.vy += f.y * 0.3 * dt;
+
+    const speed = Math.hypot(this.vx, this.vy);
+    const maxSpeed = 3.5;
+    if (speed > maxSpeed) { this.vx *= maxSpeed / speed; this.vy *= maxSpeed / speed; }
+    this.vx *= 0.97; this.vy *= 0.97;
+
+    this.x += this.vx * dt; this.y += this.vy * dt;
+    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
+    this.size = 5 + (this.energy / this.maxEnergy) * 5;
+
+    // reproduce
+    if (this.energy > this.maxEnergy * 0.85 && predators.length < PRED_MAX && Math.random() < 0.002) {
+      predators.push(new Predator(this.x + rand(-15, 15), this.y + rand(-15, 15)));
+      this.energy *= 0.35;
+    }
+  }
+  die() {
+    this.alive = false;
+    spawnParticles(this.x, this.y, this.hue, 8);
+    // death feeds the soil — spawn plants
+    for (let i = 0; i < 3; i++) {
+      if (plants.length < PLANT_MAX) {
+        plants.push(new Plant(this.x + rand(-30, 30), this.y + rand(-30, 30)));
+      }
+    }
+  }
+  draw() {
+    const alpha = Math.min(this.age * 0.8, 0.95);
+    const angle = Math.atan2(this.vy, this.vx);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(angle);
+    // body — angular
+    ctx.beginPath();
+    ctx.moveTo(this.size * 2, 0);
+    ctx.lineTo(-this.size, -this.size * 1.2);
+    ctx.lineTo(-this.size * 0.5, 0);
+    ctx.lineTo(-this.size, this.size * 1.2);
+    ctx.closePath();
+    ctx.fillStyle = `hsla(${this.hue}, 65%, 45%, ${alpha})`;
+    ctx.fill();
+    // eyes
+    ctx.beginPath();
+    ctx.arc(this.size * 0.5, -this.size * 0.4, 1.5, 0, Math.PI * 2);
+    ctx.arc(this.size * 0.5, this.size * 0.4, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,200,100,${alpha * 0.9})`;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// --- DECAY PARTICLES ---
+function spawnParticles(x, y, hue, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: rand(-2, 2), vy: rand(-2, 2),
+      life: 1, decay: rand(0.01, 0.03),
+      size: rand(1, 3), hue
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.96; p.vy *= 0.96;
+    p.life -= p.decay * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue}, 50%, 60%, ${p.life * 0.6})`;
+    ctx.fill();
+  }
+}
+
+// --- DRAW FLOW FIELD (subtle background) ---
+function drawFlow(t) {
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const n = nutrientAt(x * GRID, y * GRID, t);
+      if (n > 0.05) {
+        ctx.beginPath();
+        ctx.arc(x * GRID + GRID / 2, y * GRID + GRID / 2, GRID * 0.4 * n, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(130, 30%, 20%, ${n * 0.08})`;
+        ctx.fill();
+      }
+    }
+  }
+}
+
+// --- INIT POPULATION ---
+function seed() {
+  for (let i = 0; i < 150; i++) plants.push(new Plant(rand(0, W), rand(0, H)));
+  for (let i = 0; i < 40; i++) herbivores.push(new Herbivore(rand(0, W), rand(0, H)));
+  for (let i = 0; i < 10; i++) predators.push(new Predator(rand(0, W), rand(0, H)));
+}
+seed();
+
+// --- CULL DEAD ---
+function cull(arr) {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (!arr[i].alive) arr.splice(i, 1);
+  }
+}
+
+// --- SPONTANEOUS PLANT GROWTH ---
+function spontaneousGrowth(t) {
+  if (plants.length < PLANT_MAX && Math.random() < PLANT_SPAWN_RATE) {
+    const x = rand(0, W), y = rand(0, H);
+    const n = nutrientAt(x, y, t);
+    if (Math.random() < n + 0.2) plants.push(new Plant(x, y));
+  }
+}
+
+// --- EMERGENCY SPAWNING (prevent extinction) ---
+function ensurePopulation() {
+  if (herbivores.length < 5) {
+    for (let i = 0; i < 8; i++) herbivores.push(new Herbivore(rand(0, W), rand(0, H)));
+  }
+  if (predators.length < 2) {
+    for (let i = 0; i < 4; i++) predators.push(new Predator(rand(0, W), rand(0, H)));
+  }
+}
+
+// --- STATS ---
+let statsTimer = 0;
+function updateStats(dt) {
+  statsTimer += dt;
+  if (statsTimer > 0.5) {
+    statsTimer = 0;
+    stats.textContent =
+      `plants ${plants.length}  ·  herbivores ${herbivores.length}  ·  predators ${predators.length}`;
+  }
+}
+
+// --- MAIN LOOP ---
+let lastTime = 0;
+function frame(time) {
+  const rawDt = (time - lastTime) / 1000;
+  const dt = Math.min(rawDt, 0.05) * 60; // normalize to ~60fps
+  lastTime = time;
+  const t = time * 0.001;
+
+  // fade trail
+  ctx.fillStyle = 'rgba(10, 14, 20, 0.15)';
+  ctx.fillRect(0, 0, W, H);
+
+  updateFlow(t);
+  drawFlow(t);
+
+  spontaneousGrowth(t);
+  ensurePopulation();
+
+  for (const p of plants) p.update(t, dt);
+  for (const h of herbivores) h.update(t, dt);
+  for (const p of predators) p.update(t, dt);
+  updateParticles(dt);
+
+  cull(plants); cull(herbivores); cull(predators);
+
+  for (const p of plants) p.draw();
+  for (const h of herbivores) h.draw();
+  drawParticles();
+  for (const p of predators) p.draw();
+
+  updateStats(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+window.addEventListener('resize', () => { resize(); initFlow(); initNutrients(); });
 </script>
 </body>
 </html>
