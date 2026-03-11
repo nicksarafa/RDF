@@ -2691,6 +2691,27 @@ class Organism {
       }
     }
 
+    // Keystone species effect: if this was the most complex in its tier, destabilize
+    if (this.tier >= 2) {
+      let isKeystone = true;
+      for (const other of tiers[this.tier]) {
+        if (other !== this && other.alive && other.complexity > this.complexity) {
+          isKeystone = false; break;
+        }
+      }
+      if (isKeystone && tiers[this.tier].filter(o => o.alive).length > 2) {
+        // Keystone collapse: stress all organisms in this tier
+        for (const other of tiers[this.tier]) {
+          if (other.alive) {
+            other.stressLevel += 2;
+            other.energy *= 0.85;
+          }
+        }
+        spawnShockwave(this.x, this.y, 0); // red shockwave
+        triggerNarrative('keystone_death', 'The keystone falls. The arch collapses. Every species feels the absence.');
+      }
+    }
+
     if (has(this.traits, 'toxin')) {
       const predTier = this.tier + 1;
       if (tiers[predTier]) {
