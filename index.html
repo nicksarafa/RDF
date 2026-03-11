@@ -1414,6 +1414,18 @@ class Organism {
       }
     }
 
+    // genetic drift: small random trait fluctuations, stronger in small populations
+    if (Math.random() < 0.01) {
+      const traitKeys = Object.keys(this.traits);
+      if (traitKeys.length > 0) {
+        const popSize = tiers[this.tier].filter(o => o.alive).length || 1;
+        const driftMagnitude = 0.05 * (20 / (popSize + 19)); // inversely proportional to pop size
+        const driftTrait = traitKeys[Math.random() * traitKeys.length | 0];
+        const nudge = (Math.random() < 0.5 ? 1 : -1) * driftMagnitude;
+        this.traits[driftTrait] = Math.max(0.01, this.traits[driftTrait] + nudge);
+      }
+    }
+
     if (this.tier < 6) {
       const predTier = this.tier + 1;
       if (tiers[predTier]) {
@@ -1578,6 +1590,20 @@ class Organism {
       if (nd < catchRange) {
         if (has(nearest.traits, 'armor') && Math.random() < has(nearest.traits, 'armor') * 0.12) {
           spawnParticles(nearest.x, nearest.y, 50, 2, 0.8);
+          // alarm call: signal-bearing prey warn nearby kin of predator
+          if (has(nearest.traits, 'signal') > 0.3) {
+            const alarmRange = 80 + has(nearest.traits, 'signal') * 60;
+            for (const kin of prey) {
+              if (kin === nearest || !kin.alive) continue;
+              const ad = dist2(nearest, kin);
+              if (ad < alarmRange && kin.speciesTag === nearest.speciesTag) {
+                const fdx = kin.x - this.x, fdy = kin.y - this.y;
+                const fl = Math.hypot(fdx, fdy) || 1;
+                kin.vx += (fdx / fl) * 3 * dt;
+                kin.vy += (fdy / fl) * 3 * dt;
+              }
+            }
+          }
           return;
         }
         const eff = 0.55 + has(this.traits, 'efficiency') * 0.08;
@@ -1691,6 +1717,15 @@ class Organism {
         if (myN > theirN) { ally.huntMemX = this.huntMemX; ally.huntMemY = this.huntMemY; }
         else if (theirN > myN) { this.huntMemX = ally.huntMemX; this.huntMemY = ally.huntMemY; }
         break;
+      }
+    }
+
+    // tool use: intelligent hunters lay nutrient bait to lure prey
+    if (this.tier >= 4 && has(this.traits, 'memory') > 0.5 && has(this.traits, 'cooperate') > 0.3) {
+      if (Math.random() < 0.003 && this.energy > this.maxEnergy * 0.5) {
+        this.energy -= this.maxEnergy * 0.05;
+        nutrients.push({ x: this.x + rand(-40, 40), y: this.y + rand(-40, 40), energy: 8, pulse: 0 });
+        triggerNarrative('tool_use', 'The predator creates a trap. Intelligence reshapes the environment.');
       }
     }
 
