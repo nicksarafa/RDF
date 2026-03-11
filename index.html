@@ -1267,6 +1267,7 @@ class Organism {
     this.trailTimer = 0;
     this.huntMemX = rand(0, W); this.huntMemY = rand(0, H);
     this.homeX = x; this.homeY = y; this.homeTime = 0;
+    this.stressLevel = 0; // accumulated stress for phenotypic plasticity
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -1346,6 +1347,23 @@ class Organism {
       this.die(); return;
     }
     if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
+
+    // phenotypic plasticity: stress reveals hidden traits
+    const energyRatio = this.energy / this.maxEnergy;
+    if (energyRatio < 0.3) {
+      this.stressLevel = Math.min(this.stressLevel + dt * 0.05, 5);
+    } else {
+      this.stressLevel = Math.max(0, this.stressLevel - dt * 0.02);
+    }
+    if (this.stressLevel > 3 && Math.random() < 0.005) {
+      // express a random trait temporarily (adds it at level 1)
+      const emergentTrait = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+      if (!has(this.traits, emergentTrait)) {
+        this.traits[emergentTrait] = 1;
+        this.maxEnergy = TIER_CONFIG[this.tier].baseEnergy + calcComplexity(this.traits) * (5 + this.tier * 3);
+        triggerNarrative('plasticity', 'Under pressure, hidden code activates. The genome remembers what it never learned.');
+      }
+    }
 
     if (this.tier < 6) {
       const predTier = this.tier + 1;
