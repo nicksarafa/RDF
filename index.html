@@ -3602,9 +3602,32 @@ function updateSingularityEffects(dt) {
 }
 
 // ── ESCHATON EFFECTS ─────────────────────────────
+let omegaPointReached = false;
+
 function updateEschatonEffects(dt) {
   if (eschatonReached) {
     eschatonTime += dt * 0.017;
+    // Omega Point: when eschaton + singularity + high consciousness + cooperation
+    if (!omegaPointReached && eschatonTime > 30) {
+      let totalConsciousness = 0;
+      for (let tier = 4; tier < tiers.length; tier++) {
+        for (const o of tiers[tier]) {
+          if (o.alive && o.consciousness) totalConsciousness += o.consciousness;
+        }
+      }
+      if (totalConsciousness > 20) {
+        omegaPointReached = true;
+        triggerNarrative('omega_point', 'The Omega Point. All minds converge. The simulation dreams of what lies beyond infinity.');
+        // global trait uplift: all organisms gain +1 to their strongest trait
+        for (let tier = 0; tier < tiers.length; tier++) {
+          for (const o of tiers[tier]) {
+            if (!o.alive) continue;
+            const best = Object.entries(o.traits).sort(([,a],[,b]) => b - a)[0];
+            if (best) o.traits[best[0]] += 1;
+          }
+        }
+      }
+    }
   }
 }
 
