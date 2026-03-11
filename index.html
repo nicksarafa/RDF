@@ -1151,7 +1151,66 @@ function initFlow() {
   cols = Math.ceil(W / GRID);
   rows = Math.ceil(H / GRID);
   flowField = new Float32Array(cols * rows * 2);
+  initPheromoneGrid();
 }
+
+// ── PHEROMONE TRAIL SYSTEM ──────────────────────
+// Organisms leave chemical traces as they move, creating emergent migration corridors.
+// The grid tracks pheromone intensity and the dominant tier that deposited it.
+let pheromoneStrength, pheromoneTier;
+
+function initPheromoneGrid() {
+  pheromoneStrength = new Float32Array(cols * rows);
+  pheromoneTier = new Int8Array(cols * rows);
+  pheromoneTier.fill(-1);
+}
+
+function depositPheromone(x, y, tier, amount) {
+  const gx = ((Math.floor(x / GRID) % cols) + cols) % cols;
+  const gy = ((Math.floor(y / GRID) % rows) + rows) % rows;
+  const idx = gy * cols + gx;
+  pheromoneStrength[idx] = Math.min(pheromoneStrength[idx] + amount, 12);
+  if (amount > 0.05 || pheromoneTier[idx] < 0) pheromoneTier[idx] = tier;
+}
+
+function getPheromone(x, y) {
+  const gx = ((Math.floor(x / GRID) % cols) + cols) % cols;
+  const gy = ((Math.floor(y / GRID) % rows) + rows) % rows;
+  const idx = gy * cols + gx;
+  return { strength: pheromoneStrength[idx], tier: pheromoneTier[idx] };
+}
+
+function decayPheromoneGrid() {
+  for (let i = 0; i < pheromoneStrength.length; i++) {
+    pheromoneStrength[i] *= 0.995;
+    if (pheromoneStrength[i] < 0.01) { pheromoneStrength[i] = 0; pheromoneTier[i] = -1; }
+  }
+}
+
+function drawPheromoneTrails() {
+  for (let gy = 0; gy < rows; gy++) {
+    for (let gx = 0; gx < cols; gx++) {
+      const idx = gy * cols + gx;
+      const s = pheromoneStrength[idx];
+      if (s < 0.5) continue;
+      const tier = pheromoneTier[idx];
+      if (tier < 0) continue;
+      const alpha = Math.min(s / 12, 1) * 0.08;
+      const hue = TIER_CONFIG[tier] ? (TIER_CONFIG[tier].hueRange[0] + TIER_CONFIG[tier].hueRange[1]) * 0.5 : 120;
+      const cx = gx * GRID + GRID * 0.5;
+      const cy = gy * GRID + GRID * 0.5;
+      const r = GRID * 0.5 + s * 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, 'hsla(' + hue + ', 40%, 55%, ' + alpha + ')');
+      g.addColorStop(1, 'hsla(' + hue + ', 40%, 55%, 0)');
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  }
+}
+
 initFlow();
 
 function updateFlow(t) {
@@ -1474,6 +1533,8 @@ class Organism {
 
     const tax = evilTax(complexity, this.tier);
     let drainMult = 1;
+    // sexual dimorphism: females are more energy-efficient, males less so
+    drainMult *= this.sex === 'F' ? 0.8 : 1.1;
     // home advantage: territorial organisms drain less energy
     if (this.homeTime > 3) drainMult *= Math.max(0.7, 1 - this.homeTime * 0.02);
     if (extinctionPulseActive) {
@@ -1664,7 +1725,9 @@ class Organism {
       this.vy += Math.sin(this.wanderAngle) * 0.1 * dt;
     }
 
-    const maxSpeed = 1 + this.tier * 0.3 + has(this.traits, 'speed') * 0.5;
+    // sexual dimorphism: males are faster, females are slower but more efficient
+    const sexSpeedMult = this.sex === 'M' ? 1.2 : 0.9;
+    const maxSpeed = (1 + this.tier * 0.3 + has(this.traits, 'speed') * 0.5) * sexSpeedMult;
     const speed = Math.hypot(this.vx, this.vy);
     if (speed > maxSpeed) { this.vx *= maxSpeed / speed; this.vy *= maxSpeed / speed; }
     this.vx *= 0.98; this.vy *= 0.98;
@@ -2080,7 +2143,9 @@ class Organism {
         if (pass === 1 && o.speciesTag === this.speciesTag) continue;
         if (pass === 1 && Math.random() < 0.6) continue;
         // sexual selection: prefer more complex partners (display effect)
-        const score = o.complexity * (1 + has(o.traits, 'biolum') * 0.3) / (d + 1);
+        // opposite-sex partners get 2x mate preference bonus
+        const sexBonus = (this.sex !== o.sex) ? 2 : 1;
+        const score = o.complexity * (1 + has(o.traits, 'biolum') * 0.3) * sexBonus / (d + 1);
         if (score > bestScore) { bestScore = score; candidate = o; }
       }
     }
@@ -2186,7 +2251,12 @@ class Organism {
       const predTier = this.tier + 1;
       if (tiers[predTier]) {
         for (const p of tiers[predTier]) {
-          if (dist2(this, p) < 40) p.energy -= has(this.traits, 'toxin') * 6;
+          if (dist2(this, p) < 40) {
+            p.energy -= has(this.traits, 'toxin') * 6;
+            // aposematic learning: predator remembers toxic hues
+            if (!p.avoidHues) p.avoidHues = [];
+            if (p.avoidHues.length < 5) p.avoidHues.push(this.hue);
+          }
         }
       }
     }
@@ -2237,29 +2307,33 @@ class Organism {
     ctx.translate(this.x, this.y);
     if (this.tier > 0) ctx.rotate(Math.atan2(this.vy, this.vx));
 
-    const s = this.size;
+    // sexual dimorphism: males slightly larger, females slightly brighter hue
+    const sexSizeMult = this.sex === 'M' ? 1.1 : 1.0;
+    const sexHueShift = this.sex === 'F' ? 10 : 0;
+    const drawHue = this.hue + sexHueShift;
+    const s = this.size * sexSizeMult;
 
     if (this.tier === 0) {
       const pulse = 1 + Math.sin(this.age * 3) * 0.1;
       ctx.beginPath();
       ctx.arc(0, 0, s * pulse, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${this.hue}, 55%, 42%, ${alpha})`;
+      ctx.fillStyle = `hsla(${drawHue}, 55%, 42%, ${alpha})`;
       ctx.fill();
       if (n > 1) {
         for (let i = 0; i < Math.min(n, 5); i++) {
           const a = (i / Math.min(n, 5)) * Math.PI * 2 + this.age * 0.5;
           ctx.beginPath();
           ctx.arc(Math.cos(a) * s * 0.4, Math.sin(a) * s * 0.4, 1, 0, Math.PI * 2);
-          ctx.fillStyle = `hsla(${this.hue + 40}, 50%, 55%, ${alpha * 0.6})`;
+          ctx.fillStyle = `hsla(${drawHue + 40}, 50%, 55%, ${alpha * 0.6})`;
           ctx.fill();
         }
       }
     } else if (this.tier === 1) {
       ctx.beginPath();
       ctx.arc(0, 0, s, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${this.hue}, 50%, 38%, ${alpha * 0.7})`;
+      ctx.fillStyle = `hsla(${drawHue}, 50%, 38%, ${alpha * 0.7})`;
       ctx.fill();
-      ctx.strokeStyle = `hsla(${this.hue + 20}, 40%, 55%, ${alpha * 0.5})`;
+      ctx.strokeStyle = `hsla(${drawHue + 20}, 40%, 55%, ${alpha * 0.5})`;
       ctx.lineWidth = 1.5;
       ctx.stroke();
       for (let i = 0; i < Math.min(n, 6); i++) {
@@ -2267,7 +2341,7 @@ class Organism {
         const r = s * 0.5;
         ctx.beginPath();
         ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 1.5, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${this.hue - 30}, 60%, 50%, ${alpha * 0.5})`;
+        ctx.fillStyle = `hsla(${drawHue - 30}, 60%, 50%, ${alpha * 0.5})`;
         ctx.fill();
       }
       ctx.beginPath();
@@ -2277,21 +2351,21 @@ class Organism {
     } else if (this.tier === 2) {
       ctx.beginPath();
       ctx.ellipse(0, 0, s * 1.3, s * 0.9, 0, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${this.hue}, 45%, 35%, ${alpha * 0.7})`;
+      ctx.fillStyle = `hsla(${drawHue}, 45%, 35%, ${alpha * 0.7})`;
       ctx.fill();
-      ctx.strokeStyle = `hsla(${this.hue}, 35%, 50%, ${alpha * 0.4})`;
+      ctx.strokeStyle = `hsla(${drawHue}, 35%, 50%, ${alpha * 0.4})`;
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(-s * 0.15, 0, s * 0.35, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${this.hue + 40}, 50%, 45%, ${alpha * 0.8})`;
+      ctx.fillStyle = `hsla(${drawHue + 40}, 50%, 45%, ${alpha * 0.8})`;
       ctx.fill();
       for (let i = 0; i < Math.min(n - 1, 5); i++) {
         const a = (i / 5) * Math.PI * 2 + this.age * 0.4;
         const r = s * 0.6;
         ctx.beginPath();
         ctx.ellipse(Math.cos(a) * r, Math.sin(a) * r, 2.5, 1.5, a, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${this.hue - 60}, 60%, 45%, ${alpha * 0.5})`;
+        ctx.fillStyle = `hsla(${drawHue - 60}, 60%, 45%, ${alpha * 0.5})`;
         ctx.fill();
       }
       const eyes = Math.min(1 + has(this.traits, 'vision'), 3);
@@ -2310,7 +2384,7 @@ class Organism {
         const cx = Math.cos(angleInRing + this.age * 0.1) * r;
         const cy = Math.sin(angleInRing + this.age * 0.1) * r;
         const cellSize = s * (ring === 0 ? 0.4 : 0.3);
-        const cellHue = this.hue + ring * 25;
+        const cellHue = drawHue + ring * 25;
         ctx.beginPath();
         ctx.arc(cx, cy, cellSize, 0, Math.PI * 2);
         ctx.fillStyle = `hsla(${cellHue}, 50%, 40%, ${alpha * 0.7})`;
@@ -2321,7 +2395,7 @@ class Organism {
       }
       ctx.beginPath();
       ctx.arc(0, 0, s * 1.1, 0, Math.PI * 2);
-      ctx.strokeStyle = `hsla(${this.hue}, 30%, 50%, ${alpha * 0.2})`;
+      ctx.strokeStyle = `hsla(${drawHue}, 30%, 50%, ${alpha * 0.2})`;
       ctx.lineWidth = 1;
       ctx.stroke();
     } else if (this.tier === 4) {
@@ -2335,9 +2409,9 @@ class Organism {
         i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.fillStyle = `hsla(${this.hue}, 60%, 38%, ${alpha})`;
+      ctx.fillStyle = `hsla(${drawHue}, 60%, 38%, ${alpha})`;
       ctx.fill();
-      ctx.strokeStyle = `hsla(${this.hue + 30}, 40%, 55%, ${alpha * 0.5})`;
+      ctx.strokeStyle = `hsla(${drawHue + 30}, 40%, 55%, ${alpha * 0.5})`;
       ctx.lineWidth = 1.5;
       ctx.stroke();
       for (let i = 0; i < 3; i++) {
@@ -2345,7 +2419,7 @@ class Organism {
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(Math.cos(a) * s * 0.8, Math.sin(a) * s * 0.8);
-        ctx.strokeStyle = `hsla(${this.hue - 20}, 40%, 50%, ${alpha * 0.2})`;
+        ctx.strokeStyle = `hsla(${drawHue - 20}, 40%, 50%, ${alpha * 0.2})`;
         ctx.lineWidth = 0.5;
         ctx.stroke();
       }
@@ -2368,14 +2442,14 @@ class Organism {
         i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.fillStyle = `hsla(${this.hue}, 55%, 40%, ${alpha})`;
+      ctx.fillStyle = `hsla(${drawHue}, 55%, 40%, ${alpha})`;
       ctx.fill();
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + gameTime * 0.5;
         const waveR = s * (1.5 + Math.sin(gameTime * 3 + i * 2) * 0.5);
         ctx.beginPath();
         ctx.arc(Math.cos(a) * waveR * 0.3, Math.sin(a) * waveR * 0.3, waveR, a - 0.3, a + 0.3);
-        ctx.strokeStyle = `hsla(${this.hue + 60}, 60%, 60%, ${alpha * 0.15})`;
+        ctx.strokeStyle = `hsla(${drawHue + 60}, 60%, 60%, ${alpha * 0.15})`;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
