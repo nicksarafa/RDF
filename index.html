@@ -2936,9 +2936,17 @@ function updateExtinctionRecovery(dt) {
           }
           const o = new Organism(tier, rand(W * 0.2, W * 0.8), rand(H * 0.2, H * 0.8), traits);
           o.energy = o.maxEnergy * 0.8;
+          // phoenix bonus: resurrected organisms gain extra traits from the ashes
+          const bonusTraits = Math.min(tier, 3);
+          for (let b = 0; b < bonusTraits; b++) {
+            const bt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+            o.traits[bt] = (o.traits[bt] || 0) + 1;
+          }
           tiers[tier].push(o);
         }
         spawnInspirationField(W / 2, H / 2, tier);
+        spawnShockwave(W / 2, H / 2, TIER_CONFIG[tier].hueRange[0]);
+        triggerNarrative('phoenix', `${TIER_CONFIG[tier].label} rise from extinction — stronger than before.`);
       }
     } else {
       tierExtinctionTime[tier] = 0;
