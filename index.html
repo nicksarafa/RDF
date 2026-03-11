@@ -2790,6 +2790,16 @@ function updateStats(dt) {
     }
   }
 
+  // Shannon diversity index
+  if (sc > 1) {
+    let totalOrg = 0;
+    const speciesCounts = [];
+    for (const [, info] of speciesRegistry) { speciesCounts.push(info.count); totalOrg += info.count; }
+    let H = 0;
+    for (const c of speciesCounts) { const p = c / totalOrg; if (p > 0) H -= p * Math.log(p); }
+    parts.push('<span style="color:rgba(255,255,255,0.2)">diversity H=' + H.toFixed(2) + '</span>');
+  }
+
   // keystone species indicator
   if (keystoneSpeciesTag !== null && keystoneSpeciesName) {
     const ksHue = speciesColor(keystoneSpeciesTag);
