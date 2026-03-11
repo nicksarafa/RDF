@@ -1641,8 +1641,8 @@ class Organism {
     const sameTier = tiers[this.tier];
     const inspiration = getInspirationAt(this.x, this.y);
     const mergeRange = 120 + this.tier * 30 + inspiration * 100;
-    // Reproductive isolation: prefer same-species partners
-    let candidate = null;
+    // Sexual selection: prefer same-species, highest-complexity partners
+    let candidate = null, bestScore = -1;
     for (let pass = 0; pass < 2 && !candidate; pass++) {
       for (const o of sameTier) {
         if (o === this || !o.alive || o.mergePartner || o.mergeCooldown > 0) continue;
@@ -1652,9 +1652,10 @@ class Organism {
         if (d >= mergeRange) continue;
         if (pass === 0 && o.speciesTag !== this.speciesTag) continue;
         if (pass === 1 && o.speciesTag === this.speciesTag) continue;
-        if (pass === 1 && Math.random() < 0.6) continue; // cross-species rejection
-        candidate = o;
-        break;
+        if (pass === 1 && Math.random() < 0.6) continue;
+        // sexual selection: prefer more complex partners (display effect)
+        const score = o.complexity * (1 + has(o.traits, 'biolum') * 0.3) / (d + 1);
+        if (score > bestScore) { bestScore = score; candidate = o; }
       }
     }
     if (candidate) {
@@ -1780,6 +1781,19 @@ class Organism {
       g.addColorStop(0, `hsla(${this.hue + 60}, 80%, 80%, ${prog * 0.25})`);
       g.addColorStop(1, `hsla(${this.hue + 60}, 80%, 80%, 0)`);
       ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    // sexual display: merge-ready organisms pulse with complexity-scaled glow
+    if (!this.mergePartner && this.mergeCooldown <= 0 && this.energy > this.maxEnergy * 0.8 &&
+        complexity >= TIER_CONFIG[this.tier].mergeThresh) {
+      const displayIntensity = Math.min(complexity * 0.03, 0.2) * (0.5 + 0.5 * Math.sin(gameTime * 4 + this.age));
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size * 3, 0, Math.PI * 2);
+      const dg = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * 3);
+      dg.addColorStop(0, `hsla(${this.hue + 30}, 80%, 70%, ${displayIntensity})`);
+      dg.addColorStop(1, 'transparent');
+      ctx.fillStyle = dg;
       ctx.fill();
     }
 
