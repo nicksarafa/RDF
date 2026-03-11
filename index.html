@@ -1448,7 +1448,7 @@ class Organism {
       }
     }
 
-    this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy);
+    this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy) * (1 + has(this.traits, 'mimic') * 0.08);
 
     const reprThresh = deathSpiralActive ? 0.5 : (0.75 - this.tier * 0.02);
     const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005) * seasonBlend.reproMult;
@@ -1513,6 +1513,8 @@ class Organism {
       if (p.symbioticPartner === this) continue; // don't eat symbiotic partners
       let d = dist2(this, p);
       if (has(p.traits, 'camo')) d *= 1 + has(p.traits, 'camo') * 0.35;
+      // mimicry: mimic organisms appear as higher tier, deterring predators
+      if (has(p.traits, 'mimic') && Math.random() < has(p.traits, 'mimic') * 0.15) continue;
       if (d < visionRange && d < nd) { nd = d; nearest = p; }
     }
 
