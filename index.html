@@ -2960,8 +2960,15 @@ function cull(arr) {
   }
 }
 
+// dynamic carrying capacity: ecosystem complexity increases the substrate's capacity
+function dynamicMaxPop(tier) {
+  const base = TIER_CONFIG[tier].maxPop;
+  const complexityBonus = 1 + globalComplexity * 0.005 + highestTier * 0.05;
+  return Math.floor(base * Math.min(complexityBonus, 2)); // up to 2x base
+}
+
 function spontaneousGrowth(t) {
-  if (tiers[0].length < TIER_CONFIG[0].maxPop && Math.random() < 0.12) {
+  if (tiers[0].length < dynamicMaxPop(0) && Math.random() < 0.12) {
     const x = rand(0, W), y = rand(0, H);
     const n = nutrientAt(x, y, t);
     if (Math.random() < n + 0.15) {
