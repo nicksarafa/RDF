@@ -392,6 +392,8 @@ let globalComplexity = 0;
 // ── ECOSYSTEM MILESTONES ─────────────────────
 let totalGenerations = 0; // total reproduction events
 let armsRaceEscalations = 0; // predator-prey trait escalation events
+let totalSpeciations = 0; // number of new species born
+let peakSpeciesCount = 0; // maximum concurrent species ever
 let milestoneLevel = 0;
 const MILESTONES = [
   { gens: 100,  buff: 'nutrient', desc: 'First Hundred: the substrate enriches', mult: 1.05 },
@@ -968,12 +970,21 @@ function registerSpecies(tag, complexity, traits) {
     entry.count++;
     entry.totalComplexity += complexity;
   } else {
+    const name = generateSpeciesName(traits);
     speciesRegistry.set(tag, {
       count: 1,
       totalComplexity: complexity,
       color: speciesColor(tag),
-      name: generateSpeciesName(traits)
+      name: name
     });
+    // New species! Track speciation event
+    totalSpeciations++;
+    if (speciesRegistry.size > peakSpeciesCount) {
+      peakSpeciesCount = speciesRegistry.size;
+      if (peakSpeciesCount % 5 === 0) {
+        triggerNarrative('speciation_peak', peakSpeciesCount + ' species coexist. The tree of life branches ever wider.');
+      }
+    }
   }
 }
 
@@ -3364,6 +3375,9 @@ function updateStats(dt) {
   parts.push('<span style="color:rgba(255,255,255,0.2)">gen: ' + totalGenerations + '</span>');
   if (armsRaceEscalations > 0) {
     parts.push('<span style="color:hsla(0,45%,55%,0.4)">arms race: ' + armsRaceEscalations + '</span>');
+  }
+  if (totalSpeciations > 0) {
+    parts.push('<span style="color:hsla(120,40%,55%,0.35)">speciation: ' + totalSpeciations + ' (peak: ' + peakSpeciesCount + ')</span>');
   }
   parts.push('<span style="color:rgba(255,255,255,0.15)">timeline: ' + evolutionaryTimeline.length + '</span>');
 
