@@ -2801,6 +2801,21 @@ class Organism {
       triggerNarrative('memorial', 'A complex mind fades. Its pattern lingers in the substrate.');
     }
 
+    // Death echo: high-tier deaths create awareness zones
+    if (this.tier >= 4) {
+      // Spawn a large inspiration field — the death opens evolutionary space
+      spawnInspirationField(this.x, this.y, this.tier);
+      // All nearby organisms of same tier gain stress and urgency
+      for (const other of tiers[this.tier]) {
+        if (!other.alive || other === this) continue;
+        if (dist2(this, other) < 150) {
+          other.stressLevel += 1;
+          // Awareness of death accelerates evolution
+          other.lastMutationAge = Math.max(0, other.lastMutationAge - 100);
+        }
+      }
+    }
+
     if (this.tier > 0) {
       const feedTier = this.tier - 1;
       const cfg = TIER_CONFIG[feedTier];
