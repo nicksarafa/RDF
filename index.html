@@ -317,6 +317,7 @@ function traitCost(traits) {
 function has(traits, name) { return traits[name] || 0; }
 
 function evilTax(complexity, tier) {
+  if (deathSpiralActive) return 0.5; // reduced during crisis
   const expected = 1 + tier * 2;
   const deficit = expected - complexity;
   if (deficit > 2) return 3.0;
@@ -468,6 +469,9 @@ class Organism {
     this.mergePartner = null;
     this.mergeProgress = 0;
     this.mergeCooldown = 0;
+    // symbiosis
+    this.symbioticPartner = null;
+    this.proximityFrames = new Map(); // track proximity to potential symbiotic partners
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -582,8 +586,8 @@ class Organism {
 
     this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy);
 
-    const reprThresh = 0.75 - this.tier * 0.02;
-    const reprChance = 0.005 - this.tier * 0.0005;
+    const reprThresh = deathSpiralActive ? 0.5 : (0.75 - this.tier * 0.02);
+    const reprChance = (deathSpiralActive ? 3 : 1) * (0.005 - this.tier * 0.0005);
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < cfg.maxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
       let mutationRate = 0.25 + this.tier * 0.03;
@@ -618,6 +622,7 @@ class Organism {
 
     for (const p of prey) {
       if (!p.alive || p.mergePartner) continue;
+      if (p.symbioticPartner === this) continue; // don't eat symbiotic partners
       let d = dist2(this, p);
       if (has(p.traits, 'camo')) d *= 1 + has(p.traits, 'camo') * 0.35;
       if (d < visionRange && d < nd) { nd = d; nearest = p; }
@@ -1457,6 +1462,161 @@ function updateExtinctionRecovery(dt) {
   }
 }
 
+// ── SYMBIOSIS FORMATION ──────────────────────────
+let symbiosisCheckTimer = 0;
+
+function updateSymbiosis(dt) {
+  symbiosisCheckTimer += dt;
+  if (symbiosisCheckTimer < 100) return; // check every ~100 frames
+  symbiosisCheckTimer = 0;
+
+  for (let tier = 1; tier < tiers.length; tier++) {
+    for (const pred of tiers[tier]) {
+      if (!pred.alive || pred.symbioticPartner) continue;
+      const preyTier = tier - 1;
+      for (const prey of tiers[preyTier]) {
+        if (!prey.alive || prey.symbioticPartner) continue;
+        const d = dist2(pred, prey);
+        if (d < 30) {
+          const key = prey;
+          const frames = (pred.proximityFrames.get(key) || 0) + 100;
+          pred.proximityFrames.set(key, frames);
+          if (frames > 200) {
+            // form symbiosis!
+            pred.symbioticPartner = prey;
+            prey.symbioticPartner = pred;
+            spawnParticles((pred.x + prey.x) / 2, (pred.y + prey.y) / 2, 130, 8, 1);
+            pred.proximityFrames.delete(key);
+          }
+        } else {
+          pred.proximityFrames.delete(prey);
+        }
+      }
+    }
+  }
+
+  // symbiotic energy sharing: higher tier gives small trickle to lower
+  for (let tier = 1; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (!o.alive || !o.symbioticPartner) continue;
+      const partner = o.symbioticPartner;
+      if (!partner.alive) { o.symbioticPartner = null; continue; }
+      // energy trickle from predator to prey
+      if (o.energy > o.maxEnergy * 0.3) {
+        const share = 0.02;
+        partner.energy = Math.min(partner.energy + share, partner.maxEnergy);
+        o.energy -= share * 0.5; // net positive for the pair
+      }
+    }
+  }
+}
+
+function drawSymbioticBonds() {
+  for (let tier = 1; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (!o.alive || !o.symbioticPartner || !o.symbioticPartner.alive) continue;
+      const p = o.symbioticPartner;
+      ctx.beginPath();
+      ctx.moveTo(o.x, o.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = `hsla(130, 50%, 50%, 0.12)`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // small pulse at midpoint
+      const mx = (o.x + p.x) / 2, my = (o.y + p.y) / 2;
+      const pulse = 0.5 + Math.sin(gameTime * 4) * 0.3;
+      ctx.beginPath();
+      ctx.arc(mx, my, 2 * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(130, 60%, 60%, 0.2)`;
+      ctx.fill();
+    }
+  }
+}
+
+// ── WEB STRUCTURES ───────────────────────────────
+const webStructures = [];
+const MAX_WEBS = 30;
+let webSpawnTimer = 0;
+
+function updateWebStructures(dt) {
+  // tier 3+ with web trait creates structures
+  webSpawnTimer += dt;
+  if (webSpawnTimer > 60) { // every ~60 frames
+    webSpawnTimer = 0;
+    for (let tier = 3; tier < tiers.length; tier++) {
+      for (const o of tiers[tier]) {
+        if (!o.alive || !has(o.traits, 'web')) continue;
+        if (webStructures.length >= MAX_WEBS) break;
+        if (Math.random() < 0.1) {
+          webStructures.push({
+            x: o.x + rand(-30, 30), y: o.y + rand(-30, 30),
+            r: 15 + has(o.traits, 'web') * 5,
+            life: 1, decay: 0.001,
+            ownerTier: tier
+          });
+        }
+      }
+    }
+  }
+
+  // decay and apply slow effect
+  for (let i = webStructures.length - 1; i >= 0; i--) {
+    const w = webStructures[i];
+    w.life -= w.decay * dt;
+    if (w.life <= 0) { webStructures.splice(i, 1); continue; }
+
+    // slow prey passing through
+    for (let tier = 0; tier < w.ownerTier; tier++) {
+      for (const o of tiers[tier]) {
+        if (!o.alive) continue;
+        const d = dist2(o, w);
+        if (d < w.r) {
+          o.vx *= 0.95;
+          o.vy *= 0.95;
+        }
+      }
+    }
+  }
+}
+
+function drawWebStructures() {
+  for (const w of webStructures) {
+    ctx.beginPath();
+    const sides = 6;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2 - Math.PI / 6;
+      const px = w.x + Math.cos(a) * w.r;
+      const py = w.y + Math.sin(a) * w.r;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = `hsla(0, 0%, 70%, ${w.life * 0.08})`;
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+}
+
+// ── DEATH SPIRAL PREVENTION ─────────────────────
+let deathSpiralActive = false;
+let deathSpiralTimer = 0;
+
+function checkDeathSpiral(dt) {
+  let totalOrganisms = 0;
+  for (let tier = 0; tier < tiers.length; tier++) totalOrganisms += tiers[tier].length;
+
+  if (totalOrganisms < 50 && !deathSpiralActive) {
+    deathSpiralActive = true;
+    deathSpiralTimer = 5; // 5 seconds of protection
+  }
+
+  if (deathSpiralActive) {
+    deathSpiralTimer -= dt * 0.017;
+    if (deathSpiralTimer <= 0) {
+      deathSpiralActive = false;
+    }
+  }
+}
+
 // ── MAIN LOOP ────────────────────────────────────
 let lastTime = 0;
 function frame(time) {
@@ -1475,9 +1635,13 @@ function frame(time) {
   updateInspirationFields(dt);
   updateCulturalTransmission(dt);
   updateExtinctionRecovery(dt);
+  updateSymbiosis(dt);
+  updateWebStructures(dt);
+  checkDeathSpiral(dt);
   drawBackground(gameTime);
   drawExtinctionPulse();
   drawInspirationFields();
+  drawWebStructures();
   spontaneousGrowth(gameTime);
   ensurePopulation();
 
@@ -1500,6 +1664,7 @@ function frame(time) {
   globalComplexity = count > 0 ? total / count : 0;
 
   drawMergeAnticipation();
+  drawSymbioticBonds();
 
   for (let tier = 0; tier < tiers.length; tier++) {
     for (const o of tiers[tier]) o.draw();
