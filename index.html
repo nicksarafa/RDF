@@ -1093,6 +1093,7 @@ const wrap = (v, max) => ((v % max) + max) % max;
 // ── PARTICLES / EFFECTS ─────────────────────────
 const particles = [];
 const shockwaves = [];
+const predationFlashes = []; // { x1, y1, x2, y2, hue, life }
 
 function spawnParticles(x, y, hue, count, size) {
   for (let i = 0; i < count; i++) {
@@ -1123,6 +1124,10 @@ function updateParticles(dt) {
     s.life -= 0.012 * dt;
     if (s.life <= 0 || s.r > s.maxR) shockwaves.splice(i, 1);
   }
+  for (let i = predationFlashes.length - 1; i >= 0; i--) {
+    predationFlashes[i].life -= 0.03 * dt;
+    if (predationFlashes[i].life <= 0) predationFlashes.splice(i, 1);
+  }
 }
 
 function drawParticles() {
@@ -1137,6 +1142,15 @@ function drawParticles() {
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.strokeStyle = `hsla(${s.hue}, 50%, 70%, ${s.life * 0.3})`;
     ctx.lineWidth = 2 * s.life;
+    ctx.stroke();
+  }
+  // predation flashes: brief red tension lines showing the food web in action
+  for (const f of predationFlashes) {
+    ctx.beginPath();
+    ctx.moveTo(f.x1, f.y1);
+    ctx.lineTo(f.x2, f.y2);
+    ctx.strokeStyle = `hsla(${f.hue}, 70%, 55%, ${f.life * 0.25})`;
+    ctx.lineWidth = f.life * 1.5;
     ctx.stroke();
   }
 }
@@ -1411,6 +1425,7 @@ class Organism {
         this.energy = Math.min(this.energy + _pG, this.maxEnergy);
         recordPredation(this.tier, nearest.tier, _pG);
         this.huntMemX = nearest.x; this.huntMemY = nearest.y;
+        predationFlashes.push({ x1: this.x, y1: this.y, x2: nearest.x, y2: nearest.y, hue: this.hue, life: 1 });
         if (this.tier === 1) triggerNarrative('first_hunt', 'The first predator. Complexity feeds on simplicity.');
         nearest.die();
       }
