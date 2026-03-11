@@ -1888,6 +1888,24 @@ class Organism {
       }
     }
 
+    // Hamilton's rule: kin selection drives altruism proportional to relatedness
+    if (has(this.traits, 'cooperate') > 0.3 && this.energy > this.maxEnergy * 0.6 && Math.random() < 0.01) {
+      for (const kin of tiers[this.tier]) {
+        if (kin === this || !kin.alive || kin.energy > kin.maxEnergy * 0.5) continue;
+        if (dist2(this, kin) > 80) continue;
+        // relatedness: same lineage = full kin, same species = half kin
+        const r = kin.lineageId === this.lineageId ? 1.0 : (kin.speciesTag === this.speciesTag ? 0.25 : 0);
+        if (r <= 0) continue;
+        const benefit = this.maxEnergy * 0.05 * r; // Hamilton: rB > C
+        const cost = benefit * 0.3;
+        if (benefit > cost) {
+          kin.energy = Math.min(kin.energy + benefit, kin.maxEnergy);
+          this.energy -= cost;
+          break;
+        }
+      }
+    }
+
     // niche construction: rooted cooperators permanently enrich their territory
     if (has(this.traits, 'root') > 0.5 && has(this.traits, 'cooperate') > 0.3 && this.homeTime > 10) {
       if (Math.random() < 0.001 && nutrients.length < 20) {
