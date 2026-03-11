@@ -1151,12 +1151,23 @@ function mutate(parent, rate) {
 }
 
 function mergeTraits(a, b) {
-  const t = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    t[k] = Math.max(t[k] || 0, v) + 1;
+  const t = {};
+  // genetic recombination: each trait randomly inherited from one parent, then boosted
+  const allKeys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of allKeys) {
+    const va = a[k] || 0, vb = b[k] || 0;
+    // crossover: randomly pick from parent A or B, with bias toward higher value
+    t[k] = Math.random() < 0.6 ? Math.max(va, vb) : Math.min(va, vb);
+    if (t[k] > 0) t[k] += 1; // merge always adds complexity
   }
+  // novel trait emergence from combination
   const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
   if (!t[nt]) t[nt] = 1;
+  // rare recombination bonus: crossing-over sometimes creates something entirely new
+  if (Math.random() < 0.1) {
+    const bonus = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+    t[bonus] = (t[bonus] || 0) + 1;
+  }
   return t;
 }
 
