@@ -1837,6 +1837,16 @@ class Organism {
       triggerNarrative('dormancy', 'The organism seals itself. Time passes. It waits for a better world.');
     }
 
+    // Observer effect: being watched accelerates evolution
+    const cursorDist = Math.hypot(mouseX - this.x, mouseY - this.y);
+    if (cursorDist < 120) {
+      const observerIntensity = 1 - cursorDist / 120;
+      // Energy trickle from observation
+      this.energy = Math.min(this.energy + 0.05 * observerIntensity * dt, this.maxEnergy);
+      // Merge cooldown reduction — observed organisms merge faster
+      this.mergeCooldown *= 1 - 0.02 * observerIntensity * dt;
+    }
+
     if (this.mergePartner) {
       const partner = this.mergePartner;
       if (!partner.alive || !partner.mergePartner || partner.mergePartner !== this) {
@@ -4990,6 +5000,24 @@ function frame(time) {
   ctx.restore(); // end zoom transform
 
   drawResilienceRing();
+  // Observer effect visualization: faint awareness ring at cursor
+  let nearbyCount = 0;
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (o.alive && Math.hypot(mouseX - o.x, mouseY - o.y) < 120) nearbyCount++;
+    }
+    if (nearbyCount > 3) break; // early exit
+  }
+  if (nearbyCount > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(nearbyCount * 0.05, 0.15);
+    ctx.beginPath();
+    ctx.arc(mouseX, mouseY, 120, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(200, 220, 255, 0.5)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    ctx.restore();
+  }
   drawGreatFilter();
   drawConvergenceFlashes(dt);
   drawConstellation(t);
