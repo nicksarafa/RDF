@@ -1472,6 +1472,12 @@ class Organism {
     }
     if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
     this.energy += (seasonBlend.energyMult - 1) * 0.03 * dt; // seasonal energy bonus/penalty
+    // senescence: organisms weaken with age, making room for the next generation
+    const maxAge = 300 + this.tier * 100 + complexity * 20; // complex = longer lifespan
+    if (this.age > maxAge * 0.7) {
+      const senescence = (this.age - maxAge * 0.7) / (maxAge * 0.3); // 0 to 1+
+      this.energy -= cfg.baseDrain * senescence * 0.5 * dt;
+    }
 
     if (this.tier === 0) {
       const n = nutrientAt(this.x, this.y, t);
