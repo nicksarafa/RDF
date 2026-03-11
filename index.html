@@ -1876,6 +1876,9 @@ class Organism {
 
     const tax = evilTax(complexity, this.tier);
     let drainMult = 1;
+    // Kleiber's law: metabolic rate scales as mass^0.75, not mass^1
+    // Complex organisms are relatively more energy-efficient
+    if (complexity > 3) drainMult *= Math.pow(complexity / 3, -0.25); // ~15% reduction at complexity 8
     // sexual dimorphism: females are more energy-efficient, males less so
     drainMult *= this.sex === 'F' ? 0.8 : 1.1;
     // home advantage: territorial organisms drain less energy
