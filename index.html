@@ -518,8 +518,26 @@ function updateEcosystemPhase() {
     if (newPhase !== 'genesis' && newPhase !== 'upheaval') {
       triggerNarrative('phase_' + newPhase, 'The ecosystem enters ' + phaseNames[newPhase] + '.');
     }
+    // Phase transition star in constellation
+    if (newPhase === 'cambrian_explosion') addConstellationStar('Cambrian', 280);
+    if (newPhase === 'transcendence') addConstellationStar('Transcendence', 300);
   }
   phaseTimer += 1;
+}
+
+// Phase effects: each ecosystem phase modifies global parameters
+function getPhaseEffects() {
+  switch (ecosystemPhase) {
+    case 'genesis': return { drainMult: 0.8, regenMult: 1.3, mutationMult: 1.2 }; // nurturing
+    case 'crisis': return { drainMult: 0.6, regenMult: 2.0, mutationMult: 1.5 }; // emergency support
+    case 'proliferation': return { drainMult: 1.0, regenMult: 1.0, mutationMult: 0.8 }; // stable
+    case 'diversification': return { drainMult: 1.0, regenMult: 0.9, mutationMult: 1.3 }; // pressure breeds variety
+    case 'cambrian_explosion': return { drainMult: 0.9, regenMult: 1.1, mutationMult: 2.0 }; // explosive creativity
+    case 'golden_age': return { drainMult: 0.85, regenMult: 1.2, mutationMult: 0.7 }; // prosperity, stability
+    case 'upheaval': return { drainMult: 1.3, regenMult: 0.7, mutationMult: 1.5 }; // harsh times
+    case 'transcendence': return { drainMult: 0.7, regenMult: 1.5, mutationMult: 1.0 }; // beyond struggle
+    default: return { drainMult: 1.0, regenMult: 1.0, mutationMult: 1.0 };
+  }
 }
 
 // ── ENDGAME STATE ─────────────────────────────
@@ -1800,13 +1818,14 @@ class Organism {
       drainMult += extinctionPulseIntensity * simplicityPenalty;
     }
     const nicheQ = getQuadrant(this.x, this.y);
-    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * seasonBlend.drainMult * nicheDrainMult(nicheQ) * dt;
+    const phaseEffects = getPhaseEffects();
+    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * seasonBlend.drainMult * nicheDrainMult(nicheQ) * phaseEffects.drainMult * dt;
 
     // Adaptive radiation: detect quadrant change from birth zone
     if (nicheQ !== this.birthQuadrant && this.nicheChangeFrame < 0) {
       this.nicheChangeFrame = gameTime * 60; // approximate frame count
     }
-    if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
+    if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * phaseEffects.regenMult * dt;
     this.energy += (seasonBlend.energyMult - 1) * 0.03 * dt; // seasonal energy bonus/penalty
     // climax community bonus: long-occupied areas reward established organisms
     const _succ = getSuccession(this.x, this.y);
@@ -2104,7 +2123,7 @@ class Organism {
     const effectiveMaxPop = (trophicCascadeActive && this.tier === trophicCascadePreyTier) ? cfg.maxPop * 3 : cfg.maxPop;
     if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < effectiveMaxPop && Math.random() < reprChance) {
       const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
-      let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult * milestoneBuffs.mutation * (radiationActive ? radiationMultiplier : 1);
+      let mutationRate = (0.25 + this.tier * 0.03) * seasonBlend.mutationMult * milestoneBuffs.mutation * (radiationActive ? radiationMultiplier : 1) * phaseEffects.mutationMult;
       let predatorNearby = false;
       const predTier = this.tier + 1;
       if (predTier < tiers.length && tiers[predTier].length > 0) {
