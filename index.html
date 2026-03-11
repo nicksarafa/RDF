@@ -1090,11 +1090,23 @@ function registerSpecies(tag, complexity, traits) {
   }
 }
 
+let totalExtinctions = 0;
+const extinctSpeciesGraveyard = []; // { name, traits, time } — remembers what was lost
+
 function unregisterSpecies(tag) {
   const entry = speciesRegistry.get(tag);
   if (!entry) return;
   entry.count--;
-  if (entry.count <= 0) speciesRegistry.delete(tag);
+  if (entry.count <= 0) {
+    // Species extinction
+    totalExtinctions++;
+    extinctSpeciesGraveyard.push({ name: entry.name, tag, time: gameTime });
+    if (extinctSpeciesGraveyard.length > 30) extinctSpeciesGraveyard.shift();
+    if (totalExtinctions % 5 === 0) {
+      triggerNarrative('extinction_count', totalExtinctions + ' species have vanished. Each one an unrepeatable experiment.');
+    }
+    speciesRegistry.delete(tag);
+  }
 }
 
 function getSpeciesCount() {
@@ -3706,6 +3718,9 @@ function updateStats(dt) {
   }
   if (totalSpeciations > 0) {
     parts.push('<span style="color:hsla(120,40%,55%,0.35)">speciation: ' + totalSpeciations + ' (peak: ' + peakSpeciesCount + ')</span>');
+  }
+  if (totalExtinctions > 0) {
+    parts.push('<span style="color:hsla(0,50%,55%,0.3)">extinct: ' + totalExtinctions + '</span>');
   }
   parts.push('<span style="color:rgba(255,255,255,0.15)">timeline: ' + evolutionaryTimeline.length + '</span>');
 
