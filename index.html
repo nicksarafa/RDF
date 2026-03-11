@@ -2708,7 +2708,13 @@ class Organism {
 
   draw() {
     if (!this.alive) return;
-    const alpha = Math.min(this.age * 1.5, 0.9);
+    const maxAge = 300 + this.tier * 100 + this.complexity * 20;
+    const ageRatio = this.age / maxAge;
+    // Youth: bright bloom. Prime: full alpha. Old age: dims toward death.
+    let alpha = Math.min(this.age * 1.5, 0.9);
+    if (ageRatio > 0.7) alpha *= 1 - (ageRatio - 0.7) / 0.6; // fade in final third
+    // Red Queen penalty: stagnant organisms flicker
+    if (this.redQueenPenalty > 0.05) alpha *= 1 - this.redQueenPenalty * 0.5;
     const complexity = this.complexity;
     const traitKeys = Object.keys(this.traits);
     const n = traitKeys.length;
