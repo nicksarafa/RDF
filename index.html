@@ -1477,7 +1477,19 @@ class Organism {
           childTraits[nicheTrait] = (childTraits[nicheTrait] || 0) + 1;
         }
       }
+      // epigenetic inheritance: stressed parents pass stress-acquired traits more reliably
+      if (this.stressLevel > 2 && Math.random() < 0.2) {
+        // parent's stress-expressed traits are reinforced in offspring
+        for (const trait of Object.keys(this.traits)) {
+          if (this.traits[trait] === 1 && Math.random() < 0.3) {
+            childTraits[trait] = (childTraits[trait] || 0) + 1;
+          }
+        }
+        triggerNarrative('epigenetic', 'The scars of the parent become the armor of the child.');
+      }
       const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits, this.lineageId);
+      // pass along territorial knowledge
+      child.huntMemX = this.huntMemX; child.huntMemY = this.huntMemY;
       tiers[this.tier].push(child);
       this.energy *= 0.4;
       totalGenerations++;
