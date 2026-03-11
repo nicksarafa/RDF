@@ -1508,7 +1508,15 @@ class Organism {
         }
       }
     } else {
-      this.hunt(t, dt);
+      // predator satiation: well-fed predators stop hunting, stabilizing populations
+      if (this.energy < this.maxEnergy * 0.85) {
+        this.hunt(t, dt);
+      } else {
+        // sated predators wander peacefully
+        this.wanderAngle += rand(-0.3, 0.3) * dt;
+        this.vx += Math.cos(this.wanderAngle) * 0.1 * dt;
+        this.vy += Math.sin(this.wanderAngle) * 0.1 * dt;
+      }
     }
 
     if (this.energy <= 0) {
