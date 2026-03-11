@@ -2269,6 +2269,19 @@ function updateTooltip() {
   }
   hoveredOrganism = best;
 
+  // observer effect: watched organisms thrive under attention
+  if (best && best.alive) {
+    best.energy = Math.min(best.energy + best.maxEnergy * 0.001, best.maxEnergy);
+    if (Math.random() < 0.001) {
+      const t = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+      if (!has(best.traits, t)) {
+        best.traits[t] = 1;
+        best.maxEnergy = TIER_CONFIG[best.tier].baseEnergy + calcComplexity(best.traits) * (5 + best.tier * 3);
+        triggerNarrative('observer_effect', 'Observed, it becomes more. Attention is the substrate of creation.');
+      }
+    }
+  }
+
   if (!best) { tooltipEl.style.opacity = '0'; return; }
 
   const cfg = TIER_CONFIG[best.tier];
