@@ -1571,15 +1571,23 @@ function announce(name, desc) {
 }
 
 // ── ECOSYSTEM AGE ────────────────────────────────
+const ERA_NAMES = [
+  'Hadean', 'Archean', 'Proterozoic', 'Paleozoic',
+  'Mesozoic', 'Cenozoic', 'Noocene', 'Eschaton'
+];
+
 function formatAge(seconds) {
-  if (seconds < 10) return seconds.toFixed(1) + ' seconds since genesis';
-  if (seconds < 30) return ((seconds - 10) / 20 * 500).toFixed(0) + ' million years';
-  if (seconds < 60) {
+  const era = ERA_NAMES[Math.min(highestTier, 7)];
+  let timeStr;
+  if (seconds < 10) timeStr = seconds.toFixed(1) + ' seconds since genesis';
+  else if (seconds < 30) timeStr = ((seconds - 10) / 20 * 500).toFixed(0) + ' million years';
+  else if (seconds < 60) {
     const bya = (0.5 + (seconds - 30) / 30 * 3.5).toFixed(1);
-    return bya + ' billion years';
+    timeStr = bya + ' billion years';
   }
-  if (seconds < 120) return (4 + (seconds - 60) / 60 * 9).toFixed(1) + ' billion years';
-  return (13 + (seconds - 120) / 60 * 5).toFixed(1) + ' billion years';
+  else if (seconds < 120) timeStr = (4 + (seconds - 60) / 60 * 9).toFixed(1) + ' billion years';
+  else timeStr = (13 + (seconds - 120) / 60 * 5).toFixed(1) + ' billion years';
+  return era + ' · ' + timeStr;
 }
 
 // ── TOOLTIP ──────────────────────────────────────
