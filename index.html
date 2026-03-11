@@ -1734,6 +1734,13 @@ class Organism {
     this.x += this.vx * dt; this.y += this.vy * dt;
     this.x = wrap(this.x, W); this.y = wrap(this.y, H);
 
+    // deposit pheromone trail: moving organisms leave chemical traces
+    const pherMoveSpd = Math.hypot(this.vx, this.vy);
+    if (pherMoveSpd > 0.1) {
+      const depositAmt = 0.08 + this.tier * 0.04 + pherMoveSpd * 0.02;
+      depositPheromone(this.x, this.y, this.tier, depositAmt * dt * 0.02);
+    }
+
     // territory tracking: staying near home builds advantage
     const distFromHome = Math.hypot(this.x - this.homeX, this.y - this.homeY);
     if (distFromHome < 80) {
@@ -1835,6 +1842,11 @@ class Organism {
       if (has(p.traits, 'camo')) d *= 1 + has(p.traits, 'camo') * 0.35;
       // mimicry: mimic organisms appear as higher tier, deterring predators
       if (has(p.traits, 'mimic') && Math.random() < has(p.traits, 'mimic') * 0.15) continue;
+      // aposematic avoidance: predators learn to avoid hues of toxic prey (Müllerian mimicry)
+      if (this.avoidHues && this.avoidHues.length > 0) {
+        const hueDiff = this.avoidHues.some(h => Math.abs(h - p.hue) < 15 || Math.abs(h - p.hue) > 345);
+        if (hueDiff && Math.random() < 0.6) continue; // 60% chance to skip prey with toxic-looking hue
+      }
       if (d < visionRange && d < nd) { nd = d; nearest = p; }
     }
 
