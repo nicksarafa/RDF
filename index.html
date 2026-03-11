@@ -1437,6 +1437,8 @@ class Organism {
     this.immuneMemory = 0; // adaptive immunity against parasites
     this.birthQuadrant = getQuadrant(x, y); // niche partitioning: remember birth zone
     this.nicheChangeFrame = -1; // frame when organism entered a new quadrant (for adaptive radiation)
+    // sexual dimorphism: males trade efficiency for speed, females trade speed for efficiency
+    this.sex = Math.random() < 0.5 ? 'M' : 'F';
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -1492,6 +1494,20 @@ class Organism {
     if (this.age > maxAge * 0.7) {
       const senescence = (this.age - maxAge * 0.7) / (maxAge * 0.3); // 0 to 1+
       this.energy -= cfg.baseDrain * senescence * 0.5 * dt;
+    }
+
+    // competitive exclusion (Gause's principle): same-tier different-species in close proximity compete
+    if (Math.random() < 0.02) {
+      for (const rival of tiers[this.tier]) {
+        if (rival === this || !rival.alive || rival.speciesTag === this.speciesTag) continue;
+        if (dist2(this, rival) < 25) {
+          // the less complex organism pays the competition cost
+          if (this.complexity < rival.complexity) {
+            this.energy -= 0.03 * dt;
+          }
+          break;
+        }
+      }
     }
 
     if (this.tier === 0) {
