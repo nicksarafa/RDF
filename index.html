@@ -2472,9 +2472,10 @@ class Organism {
       }
     }
 
-    // bioluminescent communication: attract kin, confuse others
+    // bioluminescent communication: attract kin, confuse others, FIREFLY SYNC
     if (has(this.traits, 'biolum') && Math.random() < 0.03) {
       const pulseRange = 80 + has(this.traits, 'biolum') * 30;
+      let syncCount = 0;
       for (const o of tiers[this.tier]) {
         if (o === this || !o.alive) continue;
         const d = dist2(this, o);
@@ -2482,14 +2483,24 @@ class Organism {
         const dx = this.x - o.x, dy = this.y - o.y;
         const len = Math.hypot(dx, dy) || 1;
         if (o.speciesTag === this.speciesTag) {
-          // attract same species
           o.vx += (dx / len) * 0.4 * dt;
           o.vy += (dy / len) * 0.4 * dt;
+          // Firefly synchronization: if they also have biolum, trigger cascade
+          if (has(o.traits, 'biolum') > 0.3) {
+            syncCount++;
+            // Both organisms benefit from synchronized flashing — energy boost
+            o.energy = Math.min(o.energy + 0.1 * has(o.traits, 'biolum'), o.maxEnergy);
+          }
         } else {
-          // repel/confuse other species
           o.vx -= (dx / len) * 0.3 * dt;
           o.vy -= (dy / len) * 0.3 * dt;
         }
+      }
+      // Synchronized flashing creates visual spectacle
+      if (syncCount >= 3) {
+        spawnParticles(this.x, this.y, this.hue + 60, syncCount * 2, 0.8);
+        this.energy = Math.min(this.energy + syncCount * 0.2, this.maxEnergy);
+        triggerNarrative('firefly_sync', 'They flash together. A constellation of living light pulses in unison.');
       }
     }
 
