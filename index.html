@@ -1596,6 +1596,21 @@ class Organism {
       }
     }
 
+    // apoptosis: low-complexity organisms in crowded tiers sacrifice for the group
+    if (this.tier >= 2 && popPressure > 0.8 && this.complexity < cfg.mergeThresh * 0.3 && Math.random() < 0.003) {
+      // donate energy to nearest complex kin before dying
+      for (const kin of tiers[this.tier]) {
+        if (kin === this || !kin.alive) continue;
+        if (kin.complexity > this.complexity * 2 && dist2(this, kin) < 80) {
+          kin.energy = Math.min(kin.energy + this.energy * 0.5, kin.maxEnergy);
+          spawnParticles(this.x, this.y, 200, 5, 0.6);
+          triggerNarrative('apoptosis', 'The cell knows it is flawed. It chooses to die so others may live.');
+          this.die();
+          return;
+        }
+      }
+    }
+
     if (this.energy <= 0) {
       // altruistic death: cooperative organisms donate remaining energy to nearby kin
       if (has(this.traits, 'cooperate') >= 2) {
