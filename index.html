@@ -1981,7 +1981,8 @@ function updateTooltip() {
     '<div class="tt-tier">' + cfg.label + '</div>' +
     '<div class="tt-complexity">complexity ' + complexity.toFixed(1) + '</div>' +
     '<div class="tt-traits">' + (traitsHtml || '<span class="tt-trait" style="opacity:0.3">none</span>') + '</div>' +
-    '<div style="font-size:9px;color:rgba(255,255,255,0.35);margin-bottom:6px">lineage #' + best.lineageId + ' \u00B7 ' + lineageMembers + ' living' + lineageExtra + '</div>' +
+    '<div style="font-size:9px;color:rgba(255,255,255,0.35);margin-bottom:4px">lineage #' + best.lineageId + ' \u00B7 ' + lineageMembers + ' living' + lineageExtra + '</div>' +
+    '<div style="font-size:9px;color:hsla(' + speciesColor(best.speciesTag) + ',50%,55%,0.45);margin-bottom:6px">species: ' + (speciesRegistry.get(best.speciesTag)?.name || 'unknown') + ' (' + (speciesRegistry.get(best.speciesTag)?.count || 0) + ')</div>' +
     '<div class="tt-bar-bg"><div class="tt-bar-fill" style="width:' + energyPct + '%;background:' + barColor + '"></div></div>';
 
   let tx = mouseX + 16;
