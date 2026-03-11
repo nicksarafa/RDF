@@ -2429,7 +2429,10 @@ class Organism {
             }
           }
           this.maxEnergy = TIER_CONFIG[this.tier].baseEnergy + calcComplexity(this.traits) * (5 + this.tier * 3);
-          spawnParticles(this.x, this.y, 180, 15, 1.5);
+          this.lastMutationAge = this.age; // Red Queen reset — massive evolution event
+          spawnParticles(this.x, this.y, 180, 25, 2.0);
+          spawnShockwave(this.x, this.y, 180); // cyan shockwave for symbiogenesis
+          addConstellationStar('Symbiogenesis', 180);
           triggerNarrative('endosymbiosis', 'The predator does not merely eat. It absorbs. Two genomes become one.');
         }
         nearest.die();
