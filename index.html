@@ -425,6 +425,31 @@ function recordPredation(prdT, pryT, eG, predatorSpeciesTag) {
     speciesPredationCount.set(predatorSpeciesTag, (speciesPredationCount.get(predatorSpeciesTag) || 0) + 1);
   }
 }
+let phyloTreeVisible = false;
+function drawPhyloTree() {
+  if (!phyloTreeVisible) return;
+  const species = [];
+  for (const [tag, info] of speciesRegistry) { if (info.count > 0) species.push({ tag, name: info.name, count: info.count }); }
+  if (species.length < 2) return;
+  const margin = 60, treeW = W - margin * 2, treeH = H * 0.25, baseY = H - margin;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(margin - 10, baseY - treeH - 20, treeW + 20, treeH + 30);
+  species.sort((a, b) => a.tag - b.tag);
+  const spacing = treeW / (species.length + 1);
+  const rootX = W / 2, rootY = baseY;
+  for (let i = 0; i < species.length; i++) {
+    const s = species[i], x = margin + spacing * (i + 1), y = baseY - treeH + 20, hue = speciesColor(s.tag);
+    ctx.beginPath(); ctx.moveTo(rootX, rootY); ctx.lineTo(rootX, baseY - treeH * 0.4); ctx.lineTo(x, baseY - treeH * 0.4); ctx.lineTo(x, y);
+    ctx.strokeStyle = `hsla(${hue},40%,55%,0.3)`; ctx.lineWidth = 1 + Math.log2(s.count + 1) * 0.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 3 + Math.log2(s.count + 1), 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${hue},50%,60%,0.6)`; ctx.fill();
+    ctx.fillStyle = `hsla(${hue},40%,70%,0.5)`; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(s.name, x, y - 8); ctx.fillText('(' + s.count + ')', x, y + 14);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('LUCA', rootX, rootY + 12);
+}
+
 function drawFoodWeb() {
   if (!foodWebVisible) return;
   const fw = 200, fh = 250, fx = W - fw - 16, fy = H - fh - 80;
@@ -997,6 +1022,7 @@ canvas.addEventListener('wheel', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'w' || e.key === 'W') { foodWebVisible = !foodWebVisible; }
+  if (e.key === 't' || e.key === 'T') { phyloTreeVisible = !phyloTreeVisible; }
   if (e.key === 'r' || e.key === 'R') {
     if (rainCooldown <= 0) {
       rainCooldown = RAIN_CD;
@@ -1181,6 +1207,42 @@ function initFlow() {
   initPheromoneGrid();
 }
 
+// ── ECOLOGICAL SUCCESSION ───────────────────────
+// Tracks how long each grid cell has been continuously occupied by organisms.
+// High values indicate climax communities; low values indicate pioneer zones.
+let successionGrid;
+
+function initSuccessionGrid() {
+  successionGrid = new Float32Array(cols * rows);
+}
+
+function updateSuccessionGrid(dt) {
+  const occupied = new Uint8Array(cols * rows);
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
+      if (!o.alive) continue;
+      const gx = ((Math.floor(o.x / GRID) % cols) + cols) % cols;
+      const gy = ((Math.floor(o.y / GRID) % rows) + rows) % rows;
+      occupied[gy * cols + gx] = 1;
+    }
+  }
+  const incr = 0.05 * dt;
+  const decay = 0.08 * dt;
+  for (let i = 0; i < cols * rows; i++) {
+    if (occupied[i]) {
+      successionGrid[i] = Math.min(successionGrid[i] + incr, 500);
+    } else {
+      successionGrid[i] = Math.max(successionGrid[i] - decay, 0);
+    }
+  }
+}
+
+function getSuccession(x, y) {
+  const gx = ((Math.floor(x / GRID) % cols) + cols) % cols;
+  const gy = ((Math.floor(y / GRID) % rows) + rows) % rows;
+  return successionGrid[gy * cols + gx];
+}
+
 // ── PHEROMONE TRAIL SYSTEM ──────────────────────
 // Organisms leave chemical traces as they move, creating emergent migration corridors.
 // The grid tracks pheromone intensity and the dominant tier that deposited it.
@@ -1190,6 +1252,7 @@ function initPheromoneGrid() {
   pheromoneStrength = new Float32Array(cols * rows);
   pheromoneTier = new Int8Array(cols * rows);
   pheromoneTier.fill(-1);
+  initSuccessionGrid();
 }
 
 function depositPheromone(x, y, tier, amount) {
@@ -1529,6 +1592,14 @@ class Organism {
 
   get complexity() { return calcComplexity(this.traits); }
 
+  get consciousness() {
+    return has(this.traits, 'memory') * 2
+         + has(this.traits, 'signal') * 1.5
+         + has(this.traits, 'cooperate')
+         + has(this.traits, 'vision')
+         + has(this.traits, 'hive') * 0.5;
+  }
+
   update(t, dt) {
     this.age += dt;
     this.mergeCooldown = Math.max(0, this.mergeCooldown - dt * 0.02);
@@ -1577,6 +1648,9 @@ class Organism {
     }
     if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
     this.energy += (seasonBlend.energyMult - 1) * 0.03 * dt; // seasonal energy bonus/penalty
+    // climax community bonus: long-occupied areas reward established organisms
+    const _succ = getSuccession(this.x, this.y);
+    if (_succ > 100) this.energy += Math.min((_succ - 100) * 0.0003, 0.05) * dt;
     // senescence: organisms weaken with age, making room for the next generation
     const maxAge = 300 + this.tier * 100 + complexity * 20; // complex = longer lifespan
     if (this.age > maxAge * 0.7) {
@@ -1854,6 +1928,8 @@ class Organism {
       if (this.nicheChangeFrame >= 0 && (gameTime * 60 - this.nicheChangeFrame) < 100) {
         mutationRate *= 2;
       }
+      // Pioneer species: newly cleared areas drive rapid adaptation
+      if (getSuccession(this.x, this.y) < 10) mutationRate *= 1.5;
       let childTraits = mutate(this.traits, mutationRate);
       // punctuated equilibrium: rare macromutations create hopeful monsters
       if (Math.random() < 0.002 && this.tier >= 2) {
@@ -4132,6 +4208,7 @@ function frame(time) {
   ctx.restore(); // end zoom transform
 
   drawFoodWeb();
+  drawPhyloTree();
   updateStats(dt);
   updateTooltip();
   requestAnimationFrame(frame);
