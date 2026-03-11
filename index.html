@@ -3636,6 +3636,7 @@ function updateSingularityEffects(dt) {
 
 // ── ESCHATON EFFECTS ─────────────────────────────
 let omegaPointReached = false;
+let omegaPointTime = 0;
 
 function updateEschatonEffects(dt) {
   if (eschatonReached) {
@@ -3650,6 +3651,7 @@ function updateEschatonEffects(dt) {
       }
       if (totalConsciousness > 20) {
         omegaPointReached = true;
+        omegaPointTime = 0;
         triggerNarrative('omega_point', 'The Omega Point. All minds converge. The simulation dreams of what lies beyond infinity.');
         // global trait uplift: all organisms gain +1 to their strongest trait
         for (let tier = 0; tier < tiers.length; tier++) {
@@ -3659,6 +3661,33 @@ function updateEschatonEffects(dt) {
             if (best) o.traits[best[0]] += 1;
           }
         }
+        // spawn massive particle celebration
+        for (let i = 0; i < 100; i++) {
+          const a = rand(0, Math.PI * 2);
+          particles.push({
+            x: W / 2, y: H / 2,
+            vx: Math.cos(a) * rand(2, 8), vy: Math.sin(a) * rand(2, 8),
+            life: 1, decay: rand(0.003, 0.01), size: rand(2, 6), hue: rand(0, 360)
+          });
+        }
+      }
+    }
+  }
+}
+
+// ── OMEGA POINT CONVERGENCE ──────────────────────
+function updateOmegaConvergence(dt) {
+  if (!omegaPointReached) return;
+  omegaPointTime += dt * 0.017;
+  if (omegaPointTime < 3) {
+    const pull = Math.sin(omegaPointTime / 3 * Math.PI) * 0.5;
+    for (let tier = 0; tier < tiers.length; tier++) {
+      for (const o of tiers[tier]) {
+        if (!o.alive) continue;
+        const dx = W / 2 - o.x, dy = H / 2 - o.y;
+        const d = Math.hypot(dx, dy) || 1;
+        o.vx += (dx / d) * pull * dt;
+        o.vy += (dy / d) * pull * dt;
       }
     }
   }
@@ -4287,6 +4316,7 @@ function frame(time) {
   updateWebStructures(dt);
   updateSingularityEffects(dt);
   updateEschatonEffects(dt);
+  updateOmegaConvergence(dt);
   updateKeystoneSpecies();
   updateTrophicCascade(dt);
   updateResilience(dt);
