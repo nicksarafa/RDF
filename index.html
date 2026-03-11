@@ -2550,6 +2550,16 @@ class Organism {
       ctx.fill();
     }
 
+    // consciousness halo: aware organisms emit thought particles
+    if (this.consciousness > 5) {
+      const cAlpha = Math.min(this.consciousness * 0.02, 0.15);
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size * 2.5 + Math.sin(gameTime * 2 + this.age) * 3, 0, Math.PI * 2);
+      ctx.strokeStyle = `hsla(0, 0%, 100%, ${cAlpha})`;
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+    }
+
     ctx.save();
     ctx.translate(this.x, this.y);
     if (this.tier > 0) ctx.rotate(Math.atan2(this.vy, this.vx));
