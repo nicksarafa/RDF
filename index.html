@@ -299,6 +299,38 @@ let greatFilterTier = 0;
 
 const TIER_ICONS = ['\u269B', '\u25EF', '\u2295', '\u273F', '\u2B21', '\u2726', '\u2605', '\u221E'];
 
+// ── CONVERGENT EVOLUTION ────────────────────────
+// Track trait profiles by lineage to detect independent evolution of same solutions
+const convergenceEvents = [];
+let convergenceFlashes = []; // { x, y, hue, life }
+function detectConvergence(org) {
+  if (org.tier < 2 || Math.random() > 0.005) return;
+  const orgTraits = Object.keys(org.traits).filter(k => org.traits[k] >= 2).sort();
+  if (orgTraits.length < 3) return;
+  const traitSig = orgTraits.join(',');
+  for (const tier of tiers) {
+    for (const other of tier) {
+      if (other === org || !other.alive || other.lineageId === org.lineageId) continue;
+      if (other.speciesTag === org.speciesTag) continue; // same species doesn't count
+      const otherTraits = Object.keys(other.traits).filter(k => other.traits[k] >= 2).sort();
+      if (otherTraits.length < 3) continue;
+      const otherSig = otherTraits.join(',');
+      // Check for significant overlap (>60% shared traits)
+      const shared = orgTraits.filter(t => otherTraits.includes(t));
+      if (shared.length >= Math.min(orgTraits.length, otherTraits.length) * 0.6 && shared.length >= 3) {
+        const key = [org.lineageId, other.lineageId].sort().join('-') + ':' + shared.join(',');
+        if (!convergenceEvents.includes(key)) {
+          convergenceEvents.push(key);
+          if (convergenceEvents.length > 50) convergenceEvents.shift();
+          convergenceFlashes.push({ x: (org.x + other.x) / 2, y: (org.y + other.y) / 2, hue: 50, life: 1.5 });
+          triggerNarrative('convergence', 'Two distant lineages arrive at the same answer. The universe has favorite shapes.');
+          return;
+        }
+      }
+    }
+  }
+}
+
 // ── COMPLEXITY MEMORY ───────────────────────────
 const complexityMemory = {};
 let allTimeRecord = { complexity: 0, tier: 0, traits: {}, hue: 0, time: 0 };
@@ -2058,6 +2090,9 @@ class Organism {
       this.energy *= 0.4;
       totalGenerations++;
     }
+
+    // Convergent evolution detection
+    detectConvergence(this);
 
     if (this.tier < 7 && this.mergeCooldown <= 0 && complexity >= cfg.mergeThresh && this.energy > this.maxEnergy * 0.8) {
       this.seekMerge();
@@ -4356,6 +4391,26 @@ function drawLineageLines() {
 }
 
 // ── RESILIENCE RING ──────────────────────────────
+function drawConvergenceFlashes(dt) {
+  for (let i = convergenceFlashes.length - 1; i >= 0; i--) {
+    const f = convergenceFlashes[i];
+    f.life -= 0.02 * dt;
+    if (f.life <= 0) { convergenceFlashes.splice(i, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = f.life * 0.6;
+    // Golden diamond pattern — convergence is geometry discovering itself
+    const s = (1.5 - f.life) * 30;
+    ctx.translate(f.x, f.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = `hsl(${f.hue}, 80%, 70%)`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-s/2, -s/2, s, s);
+    ctx.rotate(Math.PI / 8);
+    ctx.strokeRect(-s*0.7/2, -s*0.7/2, s*0.7, s*0.7);
+    ctx.restore();
+  }
+}
+
 function drawGreatFilter() {
   if (!greatFilterActive) return;
   greatFilterTimer--;
@@ -4553,6 +4608,7 @@ function frame(time) {
 
   drawResilienceRing();
   drawGreatFilter();
+  drawConvergenceFlashes(dt);
   drawFoodWeb();
   drawPhyloTree();
   updateStats(dt);
