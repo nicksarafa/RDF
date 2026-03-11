@@ -2,177 +2,193 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>∞ Ecosystem</title>
+<title>∞ Major Evolutionary Transitions</title>
 <style>
-* { margin: 0; padding: 0; }
-body { background: #0a0e14; overflow: hidden; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #060a10; overflow: hidden; }
 canvas { display: block; }
 #ui {
   position: fixed; top: 0; left: 0; right: 0;
   pointer-events: none; font-family: 'Helvetica Neue', sans-serif;
 }
-#complexity-bar {
-  height: 3px; background: rgba(255,255,255,0.06);
-  position: relative;
-}
-#complexity-fill {
-  height: 100%; width: 0%; transition: width 0.5s;
-  background: linear-gradient(90deg, #1a3a2a, #2d8a5e, #f0c040, #e04040, #a020f0);
+#bar { height: 2px; background: rgba(255,255,255,0.04); }
+#bar-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #1a3a2a, #2d8a5e, #e8c840, #d04030, #9020e0, #fff);
+  transition: width 0.8s;
 }
 #stats {
-  padding: 14px 18px;
-  font-size: 11px; letter-spacing: 0.05em;
-  color: rgba(255,255,255,0.35);
-  display: flex; gap: 24px; align-items: center;
+  padding: 12px 16px;
+  font-size: 10px; letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.3);
+  display: flex; gap: 20px;
 }
-#era {
-  position: fixed; top: 50px; left: 18px;
-  font: 300 13px/1.6 'Helvetica Neue', sans-serif;
-  color: rgba(255,255,255,0.2);
+#timeline {
+  position: fixed; left: 16px; top: 60px;
+  font: 300 11px/2 'Helvetica Neue', sans-serif;
+  color: rgba(255,255,255,0.15);
   pointer-events: none;
-  max-width: 220px;
 }
-#era .era-name {
-  font-size: 18px; font-weight: 600;
-  color: rgba(255,255,255,0.4);
-  margin-bottom: 2px;
+#timeline .achieved {
+  color: rgba(255,255,255,0.5);
 }
-#milestone {
+#timeline .latest {
+  color: rgba(255,255,255,0.8);
+  font-weight: 500;
+}
+#timeline .label {
+  font-size: 9px; letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.12);
+  margin-bottom: 4px;
+}
+#announce {
   position: fixed; top: 50%; left: 50%;
   transform: translate(-50%, -50%);
-  font: 200 28px/1.3 'Helvetica Neue', sans-serif;
-  color: rgba(255,255,255,0);
-  pointer-events: none;
   text-align: center;
-  transition: color 0.8s;
-  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1s;
+}
+#announce .name {
+  font: 200 36px/1.2 'Helvetica Neue', sans-serif;
+  color: rgba(255,255,255,0.8);
+  letter-spacing: 0.04em;
+}
+#announce .desc {
+  font: 300 14px/1.5 'Helvetica Neue', sans-serif;
+  color: rgba(255,255,255,0.35);
+  margin-top: 8px;
 }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="ui">
-  <div id="complexity-bar"><div id="complexity-fill"></div></div>
+  <div id="bar"><div id="bar-fill"></div></div>
   <div id="stats"></div>
 </div>
-<div id="era"></div>
-<div id="milestone"></div>
+<div id="timeline"></div>
+<div id="announce"><div class="name"></div><div class="desc"></div></div>
 <script>
+// ═══════════════════════════════════════════════════
+//  ∞  M A J O R   E V O L U T I O N A R Y
+//     T R A N S I T I O N S
+// ═══════════════════════════════════════════════════
+//
+//  Each transition: independent entities merge into
+//  a new kind of individual that can only replicate
+//  as part of a larger whole. Simplicity is death.
+//  Complexity is the only path forward.
+//
+// ═══════════════════════════════════════════════════
+
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const statsEl = document.getElementById('stats');
-const complexityFill = document.getElementById('complexity-fill');
-const eraEl = document.getElementById('era');
-const milestoneEl = document.getElementById('milestone');
+const barFill = document.getElementById('bar-fill');
+const timelineEl = document.getElementById('timeline');
+const announceEl = document.getElementById('announce');
 
 let W, H;
 function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
 resize();
-addEventListener('resize', () => { resize(); initFlow(); initNutrients(); });
 
-// --- TRAIT SYSTEM ---
-// Each trait has a name, cost (energy drain), and benefit
+// ── TRANSITIONS ──────────────────────────────────
+const TRANSITIONS = [
+  { tier: 0, name: 'Replicating Molecules',    desc: 'Chemistry becomes biology. Autocatalytic sets copy themselves.' },
+  { tier: 1, name: 'Compartmentalization',      desc: 'Molecules trap themselves in membranes. The first cells.' },
+  { tier: 2, name: 'Endosymbiosis',             desc: 'A cell swallows another. They become one. Neither can live alone again.' },
+  { tier: 3, name: 'Multicellularity',          desc: 'Cells that once competed now cooperate. The individual dissolves into the collective.' },
+  { tier: 4, name: 'Eusociality',               desc: 'Organisms sacrifice reproduction for the colony. The superorganism emerges.' },
+  { tier: 5, name: 'Language',                  desc: 'Information escapes the genome. Culture evolves faster than DNA.' },
+  { tier: 6, name: 'Singularity',               desc: 'Collective intelligence folds back on itself. Complexity approaches infinity.' },
+  { tier: 7, name: '∞',                         desc: '' },
+];
+
+const achieved = new Set([0]); // tier 0 starts achieved
+let highestTier = 0;
+let announceTimer = 0;
+let gameTime = 0;
+
+// ── TRAITS ───────────────────────────────────────
 const TRAIT_DEFS = {
-  speed:      { cost: 0.01, desc: 'faster movement' },
-  vision:     { cost: 0.008, desc: 'see further' },
-  armor:      { cost: 0.015, desc: 'harder to eat' },
-  toxin:      { cost: 0.02, desc: 'poison attacker on death' },
-  camo:       { cost: 0.012, desc: 'harder to detect' },
-  regen:      { cost: 0.01, desc: 'heal over time' },
-  efficiency: { cost: 0.005, desc: 'better energy conversion' },
-  memory:     { cost: 0.015, desc: 'remember food locations' },
-  signal:     { cost: 0.01, desc: 'warn nearby allies' },
-  cooperate:  { cost: 0.02, desc: 'hunt/graze in packs' },
-  spore:      { cost: 0.008, desc: 'spread seeds further' },
-  deep_root:  { cost: 0.01, desc: 'extract more nutrients' },
-  thorns:     { cost: 0.015, desc: 'damage herbivores' },
-  symbiosis:  { cost: 0.01, desc: 'share energy with neighbors' },
-  biolum:     { cost: 0.005, desc: 'attract or confuse' },
-  hive:       { cost: 0.025, desc: 'swarm intelligence' },
-  mimic:      { cost: 0.02, desc: 'appear as another type' },
-  parasite:   { cost: 0.03, desc: 'drain energy from host' },
-  web:        { cost: 0.02, desc: 'create traps' },
-  flight:     { cost: 0.03, desc: 'ignore flow field' },
+  speed:      0.010, vision:    0.008, armor:     0.015,
+  toxin:      0.020, camo:      0.012, regen:     0.010,
+  efficiency: 0.005, memory:    0.015, signal:    0.010,
+  cooperate:  0.020, spore:     0.008, root:      0.010,
+  thorns:     0.015, symbiosis: 0.010, biolum:    0.005,
+  hive:       0.025, mimic:     0.020, parasite:  0.030,
+  web:        0.020, flight:    0.030,
 };
 const TRAIT_NAMES = Object.keys(TRAIT_DEFS);
 
-function randomTrait() { return TRAIT_NAMES[Math.floor(Math.random() * TRAIT_NAMES.length)]; }
+const SYNERGIES = [
+  ['vision','speed'], ['cooperate','signal'], ['cooperate','hive'],
+  ['armor','thorns'], ['toxin','thorns'], ['camo','mimic'],
+  ['memory','vision'], ['root','symbiosis'], ['spore','biolum'],
+  ['parasite','mimic'], ['web','toxin'], ['flight','vision'],
+  ['regen','armor'], ['hive','signal'],
+];
 
 function calcComplexity(traits) {
-  const n = Object.keys(traits).length;
-  // synergy bonus: traits that work together
-  let synergy = 0;
-  if (traits.vision && traits.speed) synergy += 0.5;
-  if (traits.cooperate && traits.signal) synergy += 1;
-  if (traits.cooperate && traits.hive) synergy += 1.5;
-  if (traits.armor && traits.thorns) synergy += 0.5;
-  if (traits.toxin && traits.thorns) synergy += 0.5;
-  if (traits.camo && traits.mimic) synergy += 1;
-  if (traits.memory && traits.vision) synergy += 0.5;
-  if (traits.deep_root && traits.symbiosis) synergy += 1;
-  if (traits.spore && traits.biolum) synergy += 0.5;
-  if (traits.parasite && traits.mimic) synergy += 1;
-  if (traits.web && traits.toxin) synergy += 1;
-  if (traits.flight && traits.vision) synergy += 0.5;
-  if (traits.regen && traits.armor) synergy += 0.5;
-  if (traits.hive && traits.signal && traits.cooperate) synergy += 2;
-  return n + synergy + Object.values(traits).reduce((s, v) => s + (v - 1) * 0.3, 0);
+  const keys = Object.keys(traits);
+  let c = keys.length;
+  for (const [a, b] of SYNERGIES) {
+    if (traits[a] && traits[b]) c += 0.7;
+  }
+  for (const v of Object.values(traits)) c += (v - 1) * 0.3;
+  return c;
 }
 
-function mutateTrait(parentTraits, rate) {
-  const traits = {};
-  for (const [k, v] of Object.entries(parentTraits)) {
-    // slight level mutation
-    traits[k] = Math.max(1, v + (Math.random() < 0.3 ? (Math.random() < 0.5 ? 1 : -1) : 0));
+function mutate(parent, rate) {
+  const t = {};
+  for (const [k, v] of Object.entries(parent)) {
+    t[k] = Math.max(1, v + (Math.random() < 0.3 ? (Math.random() < 0.5 ? 1 : -1) : 0));
   }
-  // chance to gain new trait
   if (Math.random() < rate) {
-    const t = randomTrait();
-    if (!traits[t]) traits[t] = 1;
+    const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+    if (!t[nt]) t[nt] = 1;
   }
-  // rare chance to lose a trait (devolution — punished by evil tax)
-  if (Math.random() < rate * 0.15 && Object.keys(traits).length > 1) {
-    const keys = Object.keys(traits);
-    delete traits[keys[Math.floor(Math.random() * keys.length)]];
+  if (Math.random() < rate * 0.1 && Object.keys(t).length > 1) {
+    const keys = Object.keys(t);
+    delete t[keys[Math.random() * keys.length | 0]];
   }
-  return traits;
+  return t;
+}
+
+function mergeTraits(a, b) {
+  const t = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    t[k] = Math.max(t[k] || 0, v) + 1; // merging strengthens
+  }
+  // bonus trait from the merge itself
+  const nt = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+  if (!t[nt]) t[nt] = 1;
+  return t;
 }
 
 function traitCost(traits) {
   let c = 0;
-  for (const [k, v] of Object.entries(traits)) {
-    c += (TRAIT_DEFS[k]?.cost || 0.01) * v;
-  }
+  for (const [k, v] of Object.entries(traits)) c += (TRAIT_DEFS[k] || 0.01) * v;
   return c;
 }
 
 function has(traits, name) { return traits[name] || 0; }
 
-// --- CONFIG ---
-const PLANT_MAX = 350;
-const HERB_MAX = 150;
-const PRED_MAX = 50;
-const APEX_MAX = 15;
-const PLANT_SPAWN_RATE = 0.1;
-const MUTATION_RATE = 0.25;
+// Evil tax: simplicity is punished
+function evilTax(complexity, tier) {
+  const expected = 1 + tier * 2; // higher tiers need more complexity to survive
+  const deficit = expected - complexity;
+  if (deficit > 2) return 3.0;
+  if (deficit > 0) return 1 + deficit * 0.5;
+  return Math.max(0.25, 1 - (-deficit) * 0.06);
+}
 
-// --- GLOBALS ---
-let globalComplexity = 0;
-let peakComplexity = 0;
-let era = 0;
-let eraName = 'Primordial';
-let milestoneQueue = [];
-let milestoneTimer = 0;
-let totalTime = 0;
-
-// --- UTILS ---
-const rand = (a, b) => Math.random() * (b - a) + a;
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const wrap = (v, max) => ((v % max) + max) % max;
-
-// --- FLOW FIELD ---
+// ── ENVIRONMENT ──────────────────────────────────
 const GRID = 40;
 let cols, rows, flowField;
+
 function initFlow() {
   cols = Math.ceil(W / GRID);
   rows = Math.ceil(H / GRID);
@@ -181,11 +197,11 @@ function initFlow() {
 initFlow();
 
 function updateFlow(t) {
-  const turb = 1 + era * 0.15; // more turbulent in later eras
+  const turb = 1 + highestTier * 0.12;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const i = (y * cols + x) * 2;
-      flowField[i] = Math.sin(x * 0.06 + t * 0.3 * turb) * Math.cos(y * 0.08 + t * 0.2) * 0.8;
+      flowField[i]     = Math.sin(x * 0.06 + t * 0.3 * turb) * Math.cos(y * 0.08 + t * 0.2) * 0.8;
       flowField[i + 1] = Math.cos(x * 0.07 - t * 0.25) * Math.sin(y * 0.05 + t * 0.35 * turb) * 0.8;
     }
   }
@@ -198,11 +214,10 @@ function getFlow(x, y) {
   return { x: flowField[i] || 0, y: flowField[i + 1] || 0 };
 }
 
-// --- NUTRIENTS ---
 let nutrients = [];
 function initNutrients() {
   nutrients = [];
-  const count = 5 + era * 2;
+  const count = 5 + highestTier * 2;
   for (let i = 0; i < count; i++) {
     nutrients.push({
       x: rand(W * 0.05, W * 0.95), y: rand(H * 0.05, H * 0.95),
@@ -224,590 +239,43 @@ function nutrientAt(x, y, t) {
   return Math.min(n, 1);
 }
 
-// --- ORGANISMS ---
-const plants = [];
-const herbivores = [];
-const predators = [];
-const apexes = [];
+// ── UTILS ────────────────────────────────────────
+const rand = (a, b) => Math.random() * (b - a) + a;
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const wrap = (v, max) => ((v % max) + max) % max;
+
+// ── PARTICLES / EFFECTS ─────────────────────────
 const particles = [];
+const shockwaves = [];
 
-// Evil tax: simple organisms drain faster. Complex organisms gain bonuses.
-function evilTax(complexity) {
-  // Below 2 complexity: punishing drain. Above: bonus.
-  if (complexity < 1) return 3.0;
-  if (complexity < 2) return 1.5;
-  if (complexity < 3) return 1.0;
-  return Math.max(0.3, 1 - (complexity - 3) * 0.05);
-}
-
-function complexityBonus(complexity) {
-  return 1 + Math.max(0, complexity - 2) * 0.08;
-}
-
-// --- VISUAL COMPLEXITY ---
-function drawComplexShape(x, y, size, traits, hue, alpha, angle) {
-  const n = Object.keys(traits).length;
-  const complexity = calcComplexity(traits);
-
-  ctx.save();
-  ctx.translate(x, y);
-  if (angle !== undefined) ctx.rotate(angle);
-
-  // base shape gets more sides with complexity
-  const sides = Math.min(3 + n, 12);
-  const r = size;
-
-  // body
-  ctx.beginPath();
-  for (let i = 0; i < sides; i++) {
-    const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
-    const wobble = has(traits, 'armor') ? 0 : Math.sin(totalTime * 3 + i) * r * 0.1;
-    const px = Math.cos(a) * (r + wobble);
-    const py = Math.sin(a) * (r + wobble);
-    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  const lightness = 35 + Math.min(complexity * 2, 25);
-  ctx.fillStyle = `hsla(${hue}, ${50 + n * 3}%, ${lightness}%, ${alpha})`;
-  ctx.fill();
-
-  // trait visualizations
-  if (has(traits, 'armor')) {
-    ctx.strokeStyle = `hsla(${hue + 30}, 30%, 50%, ${alpha * 0.6})`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-  if (has(traits, 'thorns')) {
-    const thornCount = Math.min(has(traits, 'thorns') + 2, 8);
-    for (let i = 0; i < thornCount; i++) {
-      const a = (i / thornCount) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      ctx.lineTo(Math.cos(a) * (r + size * 0.5), Math.sin(a) * (r + size * 0.5));
-      ctx.strokeStyle = `hsla(${hue - 20}, 60%, 40%, ${alpha * 0.5})`;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  }
-  if (has(traits, 'biolum')) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 2, 0, Math.PI * 2);
-    const g = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 2);
-    g.addColorStop(0, `hsla(${hue + 60}, 80%, 70%, ${alpha * 0.15})`);
-    g.addColorStop(1, `hsla(${hue + 60}, 80%, 70%, 0)`);
-    ctx.fillStyle = g;
-    ctx.fill();
-  }
-  if (has(traits, 'signal') && Math.sin(totalTime * 8) > 0.7) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 3, 0, Math.PI * 2);
-    ctx.strokeStyle = `hsla(${hue + 120}, 60%, 60%, ${alpha * 0.15})`;
-    ctx.lineWidth = 0.5;
-    ctx.stroke();
-  }
-  if (has(traits, 'web')) {
-    ctx.strokeStyle = `hsla(0, 0%, 80%, ${alpha * 0.08})`;
-    ctx.lineWidth = 0.3;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(a) * r * 4, Math.sin(a) * r * 4);
-      ctx.stroke();
-    }
-  }
-
-  // eyes scale with vision
-  const eyeCount = Math.min(1 + has(traits, 'vision'), 4);
-  for (let i = 0; i < eyeCount; i++) {
-    const a = ((i - (eyeCount - 1) / 2) * 0.4);
-    ctx.beginPath();
-    ctx.arc(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5 - r * 0.3, 1 + has(traits, 'vision') * 0.3, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255,255,255,${alpha * 0.7})`;
-    ctx.fill();
-  }
-
-  ctx.restore();
-
-  // complexity glow
-  if (complexity > 5) {
-    ctx.beginPath();
-    ctx.arc(x, y, size * 3, 0, Math.PI * 2);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, size * 3);
-    g.addColorStop(0, `hsla(${hue}, 50%, 50%, ${Math.min(complexity * 0.01, 0.1)})`);
-    g.addColorStop(1, `hsla(${hue}, 50%, 50%, 0)`);
-    ctx.fillStyle = g;
-    ctx.fill();
-  }
-}
-
-// --- PLANT ---
-class Plant {
-  constructor(x, y, traits) {
-    this.x = x; this.y = y;
-    this.traits = traits || { deep_root: 1 };
-    this.energy = 5;
-    this.maxEnergy = 20 + calcComplexity(this.traits) * 5;
-    this.size = 2;
-    this.age = 0;
-    this.hue = rand(90, 160);
-    this.alive = true;
-  }
-  get complexity() { return calcComplexity(this.traits); }
-  update(t, dt) {
-    this.age += dt;
-    const n = nutrientAt(this.x, this.y, t);
-    const rootBonus = 1 + has(this.traits, 'deep_root') * 0.4;
-    const effBonus = complexityBonus(this.complexity);
-    this.energy += (0.3 + n * 0.8) * rootBonus * effBonus * dt;
-    // evil tax
-    this.energy -= traitCost(this.traits) * dt;
-    this.energy -= 0.02 * evilTax(this.complexity) * dt;
-    // regen
-    if (has(this.traits, 'regen')) this.energy += 0.05 * has(this.traits, 'regen') * dt;
-
-    if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
-    if (this.energy <= 0) { this.alive = false; spawnParticles(this.x, this.y, this.hue, 2); return; }
-    this.size = 2 + (this.energy / this.maxEnergy) * 6;
-
-    // symbiosis: share energy with nearby plants
-    if (has(this.traits, 'symbiosis') && Math.random() < 0.01) {
-      for (const p of plants) {
-        if (p !== this && p.alive && dist(this, p) < 50 && p.energy < p.maxEnergy * 0.5) {
-          const share = this.energy * 0.05;
-          p.energy += share;
-          this.energy -= share;
-          break;
-        }
-      }
-    }
-
-    // reproduce
-    const sporeRange = 20 + has(this.traits, 'spore') * 30;
-    if (this.energy > this.maxEnergy * 0.85 && plants.length < PLANT_MAX && Math.random() < 0.006) {
-      const angle = rand(0, Math.PI * 2);
-      const d = rand(sporeRange * 0.5, sporeRange * 2);
-      const childTraits = mutateTrait(this.traits, MUTATION_RATE);
-      plants.push(new Plant(this.x + Math.cos(angle) * d, this.y + Math.sin(angle) * d, childTraits));
-      this.energy *= 0.45;
-    }
-
-    // drift
-    if (!has(this.traits, 'deep_root') || has(this.traits, 'deep_root') < 2) {
-      const f = getFlow(this.x, this.y);
-      this.x += f.x * 0.2 * dt;
-      this.y += f.y * 0.2 * dt;
-    }
-    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
-  }
-  draw() {
-    const alpha = Math.min(this.age * 2, 0.8);
-    const pulse = 1 + Math.sin(this.age * 3) * 0.1;
-    drawComplexShape(this.x, this.y, this.size * pulse, this.traits, this.hue, alpha);
-  }
-}
-
-// --- HERBIVORE ---
-class Herbivore {
-  constructor(x, y, traits) {
-    this.x = x; this.y = y;
-    this.vx = rand(-1, 1); this.vy = rand(-1, 1);
-    this.traits = traits || { speed: 1, vision: 1 };
-    this.energy = 30;
-    this.maxEnergy = 60 + calcComplexity(this.traits) * 8;
-    this.size = 4;
-    this.age = 0;
-    this.alive = true;
-    this.wanderAngle = rand(0, Math.PI * 2);
-    this.hue = rand(170, 230);
-    this.memoryTarget = null;
-  }
-  get complexity() { return calcComplexity(this.traits); }
-  update(t, dt) {
-    this.age += dt;
-    const tax = evilTax(this.complexity);
-    this.energy -= (0.12 + traitCost(this.traits)) * tax * dt;
-
-    if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
-    if (this.energy <= 0) { this.die(); return; }
-
-    const visionRange = 150 + has(this.traits, 'vision') * 60;
-    const moveSpeed = 2.5 + has(this.traits, 'speed') * 0.6;
-    const camoFactor = has(this.traits, 'camo') * 0.3;
-
-    // seek food
-    let nearest = null, nd = Infinity;
-    for (const p of plants) {
-      if (!p.alive) continue;
-      const d = dist(this, p);
-      if (d < visionRange && d < nd) { nd = d; nearest = p; }
-    }
-
-    // memory: remember last food location
-    if (has(this.traits, 'memory') && nearest) {
-      this.memoryTarget = { x: nearest.x, y: nearest.y };
-    }
-
-    if (nearest && nd < visionRange) {
-      const dx = nearest.x - this.x, dy = nearest.y - this.y;
-      const len = Math.hypot(dx, dy) || 1;
-      this.vx += (dx / len) * 2 * dt;
-      this.vy += (dy / len) * 2 * dt;
-      if (nd < this.size + nearest.size + 2) {
-        const effBonus = 0.55 + has(this.traits, 'efficiency') * 0.1;
-        let gained = nearest.energy * effBonus * complexityBonus(this.complexity);
-        // thorns damage
-        if (has(nearest.traits, 'thorns')) {
-          this.energy -= has(nearest.traits, 'thorns') * 3;
-          spawnParticles(this.x, this.y, 0, 2);
-        }
-        this.energy = Math.min(this.energy + gained, this.maxEnergy);
-        nearest.alive = false;
-        spawnParticles(nearest.x, nearest.y, nearest.hue, 3);
-      }
-    } else if (has(this.traits, 'memory') && this.memoryTarget) {
-      const dx = this.memoryTarget.x - this.x, dy = this.memoryTarget.y - this.y;
-      const len = Math.hypot(dx, dy) || 1;
-      if (len > 20) {
-        this.vx += (dx / len) * 1 * dt;
-        this.vy += (dy / len) * 1 * dt;
-      } else {
-        this.memoryTarget = null;
-      }
-    } else {
-      this.wanderAngle += rand(-0.5, 0.5) * dt;
-      this.vx += Math.cos(this.wanderAngle) * 0.5 * dt;
-      this.vy += Math.sin(this.wanderAngle) * 0.5 * dt;
-    }
-
-    // flee predators
-    const allPred = [...predators, ...apexes];
-    for (const p of allPred) {
-      if (!p.alive) continue;
-      const d = dist(this, p);
-      const fleeRange = 100 + has(this.traits, 'vision') * 30;
-      if (d < fleeRange) {
-        // signal warns nearby herbivores
-        if (has(this.traits, 'signal') && Math.random() < 0.1) {
-          for (const h of herbivores) {
-            if (h !== this && h.alive && dist(this, h) < 80) {
-              const fdx = h.x - p.x, fdy = h.y - p.y;
-              const fl = Math.hypot(fdx, fdy) || 1;
-              h.vx += (fdx / fl) * 1.5 * dt;
-              h.vy += (fdy / fl) * 1.5 * dt;
-            }
-          }
-        }
-        const dx = this.x - p.x, dy = this.y - p.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const force = (fleeRange - d) / fleeRange * 3;
-        this.vx += (dx / len) * force * dt;
-        this.vy += (dy / len) * force * dt;
-      }
-    }
-
-    // cooperate: graze together bonus
-    if (has(this.traits, 'cooperate')) {
-      let nearby = 0;
-      for (const h of herbivores) {
-        if (h !== this && h.alive && dist(this, h) < 60) nearby++;
-      }
-      if (nearby > 0) this.energy += 0.02 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * dt;
-    }
-
-    // flow
-    if (!has(this.traits, 'flight')) {
-      const f = getFlow(this.x, this.y);
-      this.vx += f.x * 0.4 * dt;
-      this.vy += f.y * 0.4 * dt;
-    }
-
-    const speed = Math.hypot(this.vx, this.vy);
-    if (speed > moveSpeed) { this.vx *= moveSpeed / speed; this.vy *= moveSpeed / speed; }
-    this.vx *= 0.98; this.vy *= 0.98;
-    this.x += this.vx * dt; this.y += this.vy * dt;
-    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
-    this.size = 3 + (this.energy / this.maxEnergy) * 4;
-
-    // reproduce
-    if (this.energy > this.maxEnergy * 0.75 && herbivores.length < HERB_MAX && Math.random() < 0.004) {
-      const childTraits = mutateTrait(this.traits, MUTATION_RATE);
-      herbivores.push(new Herbivore(this.x + rand(-10, 10), this.y + rand(-10, 10), childTraits));
-      this.energy *= 0.4;
-    }
-  }
-  die() {
-    this.alive = false;
-    spawnParticles(this.x, this.y, this.hue, 5);
-    if (has(this.traits, 'toxin')) {
-      // poison nearby predators
-      for (const p of [...predators, ...apexes]) {
-        if (dist(this, p) < 40) p.energy -= has(this.traits, 'toxin') * 8;
-      }
-    }
-  }
-  draw() {
-    const alpha = Math.min(this.age, 0.9);
-    const angle = Math.atan2(this.vy, this.vx);
-    drawComplexShape(this.x, this.y, this.size, this.traits, this.hue, alpha, angle);
-  }
-}
-
-// --- PREDATOR ---
-class Predator {
-  constructor(x, y, traits) {
-    this.x = x; this.y = y;
-    this.vx = rand(-1, 1); this.vy = rand(-1, 1);
-    this.traits = traits || { speed: 1, vision: 1 };
-    this.energy = 50;
-    this.maxEnergy = 90 + calcComplexity(this.traits) * 10;
-    this.size = 6;
-    this.age = 0;
-    this.alive = true;
-    this.wanderAngle = rand(0, Math.PI * 2);
-    this.hue = rand(0, 35);
-    this.huntCooldown = 0;
-  }
-  get complexity() { return calcComplexity(this.traits); }
-  update(t, dt) {
-    this.age += dt;
-    this.huntCooldown = Math.max(0, this.huntCooldown - dt);
-    const tax = evilTax(this.complexity);
-    this.energy -= (0.1 + traitCost(this.traits)) * tax * dt;
-
-    if (has(this.traits, 'regen')) this.energy += 0.03 * has(this.traits, 'regen') * dt;
-    if (this.energy <= 0) { this.die(); return; }
-
-    const visionRange = 200 + has(this.traits, 'vision') * 80;
-    const moveSpeed = 3 + has(this.traits, 'speed') * 0.7;
-
-    // hunt
-    let nearest = null, nd = Infinity;
-    for (const h of herbivores) {
-      if (!h.alive) continue;
-      // camo makes prey harder to see
-      let effectiveDist = dist(this, h);
-      if (has(h.traits, 'camo')) effectiveDist *= 1 + has(h.traits, 'camo') * 0.4;
-      if (effectiveDist < visionRange && effectiveDist < nd) { nd = effectiveDist; nearest = h; }
-    }
-
-    if (nearest && nd < visionRange) {
-      const dx = nearest.x - this.x, dy = nearest.y - this.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const urgency = this.energy < 40 ? 2.5 : 1.5;
-      this.vx += (dx / len) * urgency * dt;
-      this.vy += (dy / len) * urgency * dt;
-      const realDist = dist(this, nearest);
-      // cooperate: hunting pack bonus
-      let packBonus = 0;
-      if (has(this.traits, 'cooperate')) {
-        for (const p of predators) {
-          if (p !== this && p.alive && dist(this, p) < 80) packBonus += 0.5;
-        }
-      }
-      if (realDist < this.size + nearest.size + 2 + packBonus && this.huntCooldown <= 0) {
-        // armor defense
-        if (has(nearest.traits, 'armor') && Math.random() < has(nearest.traits, 'armor') * 0.15) {
-          this.huntCooldown = 1;
-          spawnParticles(nearest.x, nearest.y, 50, 2);
-        } else {
-          const effBonus = 0.65 + has(this.traits, 'efficiency') * 0.1;
-          this.energy = Math.min(this.energy + nearest.energy * effBonus * complexityBonus(this.complexity), this.maxEnergy);
-          nearest.die();
-          this.huntCooldown = 1.5;
-        }
-      }
-    } else {
-      this.wanderAngle += rand(-0.3, 0.3) * dt;
-      this.vx += Math.cos(this.wanderAngle) * 0.4 * dt;
-      this.vy += Math.sin(this.wanderAngle) * 0.4 * dt;
-    }
-
-    // flee from apex
-    for (const a of apexes) {
-      if (!a.alive) continue;
-      const d = dist(this, a);
-      if (d < 150) {
-        const dx = this.x - a.x, dy = this.y - a.y;
-        const len = Math.hypot(dx, dy) || 1;
-        this.vx += (dx / len) * 2 * dt;
-        this.vy += (dy / len) * 2 * dt;
-      }
-    }
-
-    if (!has(this.traits, 'flight')) {
-      const f = getFlow(this.x, this.y);
-      this.vx += f.x * 0.3 * dt;
-      this.vy += f.y * 0.3 * dt;
-    }
-
-    const speed = Math.hypot(this.vx, this.vy);
-    if (speed > moveSpeed) { this.vx *= moveSpeed / speed; this.vy *= moveSpeed / speed; }
-    this.vx *= 0.97; this.vy *= 0.97;
-    this.x += this.vx * dt; this.y += this.vy * dt;
-    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
-    this.size = 5 + (this.energy / this.maxEnergy) * 5;
-
-    // reproduce
-    if (this.energy > this.maxEnergy * 0.8 && predators.length < PRED_MAX && Math.random() < 0.003) {
-      const childTraits = mutateTrait(this.traits, MUTATION_RATE);
-      predators.push(new Predator(this.x + rand(-15, 15), this.y + rand(-15, 15), childTraits));
-      this.energy *= 0.35;
-    }
-
-    // evolve to apex at high complexity
-    if (this.complexity > 8 && this.energy > this.maxEnergy * 0.9 && apexes.length < APEX_MAX && Math.random() < 0.001) {
-      apexes.push(new Apex(this.x, this.y, { ...this.traits }));
-      this.alive = false;
-    }
-  }
-  die() {
-    this.alive = false;
-    spawnParticles(this.x, this.y, this.hue, 8);
-    for (let i = 0; i < 2; i++) {
-      if (plants.length < PLANT_MAX) plants.push(new Plant(this.x + rand(-30, 30), this.y + rand(-30, 30)));
-    }
-  }
-  draw() {
-    const alpha = Math.min(this.age * 0.8, 0.95);
-    const angle = Math.atan2(this.vy, this.vx);
-    drawComplexShape(this.x, this.y, this.size, this.traits, this.hue, alpha, angle);
-  }
-}
-
-// --- APEX (4th tier - emerges from highly complex predators) ---
-class Apex {
-  constructor(x, y, traits) {
-    this.x = x; this.y = y;
-    this.vx = 0; this.vy = 0;
-    this.traits = traits;
-    this.energy = 80;
-    this.maxEnergy = 150 + calcComplexity(this.traits) * 15;
-    this.size = 10;
-    this.age = 0;
-    this.alive = true;
-    this.wanderAngle = rand(0, Math.PI * 2);
-    this.hue = rand(260, 310);
-    this.huntCooldown = 0;
-  }
-  get complexity() { return calcComplexity(this.traits); }
-  update(t, dt) {
-    this.age += dt;
-    this.huntCooldown = Math.max(0, this.huntCooldown - dt);
-    const tax = evilTax(this.complexity);
-    this.energy -= (0.08 + traitCost(this.traits)) * tax * dt;
-
-    if (has(this.traits, 'regen')) this.energy += 0.06 * has(this.traits, 'regen') * dt;
-    if (this.energy <= 0) { this.die(); return; }
-
-    const visionRange = 300 + has(this.traits, 'vision') * 100;
-    const moveSpeed = 2.5 + has(this.traits, 'speed') * 0.5;
-
-    // hunt predators
-    let nearest = null, nd = Infinity;
-    for (const p of predators) {
-      if (!p.alive) continue;
-      const d = dist(this, p);
-      if (d < visionRange && d < nd) { nd = d; nearest = p; }
-    }
-    // also eat herbivores if desperate
-    if (!nearest && this.energy < this.maxEnergy * 0.4) {
-      for (const h of herbivores) {
-        if (!h.alive) continue;
-        const d = dist(this, h);
-        if (d < visionRange && d < nd) { nd = d; nearest = h; }
-      }
-    }
-
-    if (nearest && nd < visionRange) {
-      const dx = nearest.x - this.x, dy = nearest.y - this.y;
-      const len = Math.hypot(dx, dy) || 1;
-      this.vx += (dx / len) * 1.8 * dt;
-      this.vy += (dy / len) * 1.8 * dt;
-      if (nd < this.size + nearest.size + 3 && this.huntCooldown <= 0) {
-        this.energy = Math.min(this.energy + nearest.energy * 0.75 * complexityBonus(this.complexity), this.maxEnergy);
-        nearest.die ? nearest.die() : (nearest.alive = false);
-        this.huntCooldown = 2;
-        spawnParticles(nearest.x, nearest.y, this.hue, 6);
-      }
-    } else {
-      this.wanderAngle += rand(-0.2, 0.2) * dt;
-      this.vx += Math.cos(this.wanderAngle) * 0.3 * dt;
-      this.vy += Math.sin(this.wanderAngle) * 0.3 * dt;
-    }
-
-    // hive mind: share energy with other apex
-    if (has(this.traits, 'hive')) {
-      for (const a of apexes) {
-        if (a !== this && a.alive && dist(this, a) < 100 && a.energy < a.maxEnergy * 0.3) {
-          const share = this.energy * 0.03;
-          a.energy += share;
-          this.energy -= share;
-        }
-      }
-    }
-
-    if (!has(this.traits, 'flight')) {
-      const f = getFlow(this.x, this.y);
-      this.vx += f.x * 0.2 * dt;
-      this.vy += f.y * 0.2 * dt;
-    }
-
-    const speed = Math.hypot(this.vx, this.vy);
-    if (speed > moveSpeed) { this.vx *= moveSpeed / speed; this.vy *= moveSpeed / speed; }
-    this.vx *= 0.96; this.vy *= 0.96;
-    this.x += this.vx * dt; this.y += this.vy * dt;
-    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
-    this.size = 8 + (this.energy / this.maxEnergy) * 8;
-
-    // reproduce rarely
-    if (this.energy > this.maxEnergy * 0.9 && apexes.length < APEX_MAX && Math.random() < 0.001) {
-      const childTraits = mutateTrait(this.traits, MUTATION_RATE * 1.5);
-      apexes.push(new Apex(this.x + rand(-20, 20), this.y + rand(-20, 20), childTraits));
-      this.energy *= 0.3;
-    }
-  }
-  die() {
-    this.alive = false;
-    spawnParticles(this.x, this.y, this.hue, 12);
-    for (let i = 0; i < 4; i++) {
-      if (plants.length < PLANT_MAX) plants.push(new Plant(this.x + rand(-40, 40), this.y + rand(-40, 40), { deep_root: 2, symbiosis: 1 }));
-    }
-  }
-  draw() {
-    const alpha = Math.min(this.age * 0.5, 0.95);
-    const angle = Math.atan2(this.vy, this.vx);
-    drawComplexShape(this.x, this.y, this.size, this.traits, this.hue, alpha, angle);
-
-    // apex aura
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.size * 4, 0, Math.PI * 2);
-    const g = ctx.createRadialGradient(this.x, this.y, this.size, this.x, this.y, this.size * 4);
-    g.addColorStop(0, `hsla(${this.hue}, 60%, 50%, ${alpha * 0.08})`);
-    g.addColorStop(1, `hsla(${this.hue}, 60%, 50%, 0)`);
-    ctx.fillStyle = g;
-    ctx.fill();
-  }
-}
-
-// --- PARTICLES ---
-function spawnParticles(x, y, hue, count) {
+function spawnParticles(x, y, hue, count, size) {
   for (let i = 0; i < count; i++) {
+    const a = rand(0, Math.PI * 2);
+    const spd = rand(0.5, 3) * (size || 1);
     particles.push({
-      x, y, vx: rand(-2, 2), vy: rand(-2, 2),
-      life: 1, decay: rand(0.01, 0.03),
-      size: rand(1, 3), hue
+      x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      life: 1, decay: rand(0.008, 0.025), size: rand(1, 2.5) * (size || 1), hue
     });
   }
+}
+
+function spawnShockwave(x, y, hue) {
+  shockwaves.push({ x, y, r: 0, maxR: 200, life: 1, hue });
 }
 
 function updateParticles(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx * dt; p.y += p.vy * dt;
-    p.vx *= 0.96; p.vy *= 0.96;
+    p.vx *= 0.97; p.vy *= 0.97;
     p.life -= p.decay * dt;
     if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const s = shockwaves[i];
+    s.r += 3 * dt;
+    s.life -= 0.012 * dt;
+    if (s.life <= 0 || s.r > s.maxR) shockwaves.splice(i, 1);
   }
 }
 
@@ -815,64 +283,652 @@ function drawParticles() {
   for (const p of particles) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
-    ctx.fillStyle = `hsla(${p.hue}, 50%, 60%, ${p.life * 0.6})`;
+    ctx.fillStyle = `hsla(${p.hue}, 60%, 65%, ${p.life * 0.7})`;
     ctx.fill();
+  }
+  for (const s of shockwaves) {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${s.hue}, 50%, 70%, ${s.life * 0.3})`;
+    ctx.lineWidth = 2 * s.life;
+    ctx.stroke();
   }
 }
 
-// --- BACKGROUND ---
-function drawFlow(t) {
+// ── TIER VISUAL CONFIG ───────────────────────────
+const TIER_CONFIG = [
+  { hueRange: [100, 160], baseSize: 2.5,  maxPop: 400, label: 'molecules',    baseDrain: 0.02,  baseEnergy: 20,  mergeThresh: 2.5 },
+  { hueRange: [150, 200], baseSize: 4,    maxPop: 160, label: 'protocells',   baseDrain: 0.10,  baseEnergy: 50,  mergeThresh: 4 },
+  { hueRange: [190, 240], baseSize: 6,    maxPop: 60,  label: 'eukaryotes',   baseDrain: 0.10,  baseEnergy: 80,  mergeThresh: 6 },
+  { hueRange: [30, 60],   baseSize: 9,    maxPop: 20,  label: 'multicellular',baseDrain: 0.09,  baseEnergy: 120, mergeThresh: 9 },
+  { hueRange: [0, 30],    baseSize: 13,   maxPop: 8,   label: 'eusocial',     baseDrain: 0.08,  baseEnergy: 180, mergeThresh: 13 },
+  { hueRange: [270, 310], baseSize: 18,   maxPop: 3,   label: 'linguistic',   baseDrain: 0.07,  baseEnergy: 260, mergeThresh: 18 },
+  { hueRange: [40, 50],   baseSize: 25,   maxPop: 1,   label: 'singular',     baseDrain: 0.05,  baseEnergy: 400, mergeThresh: 99 },
+  { hueRange: [0, 360],   baseSize: 35,   maxPop: 1,   label: '∞',            baseDrain: 0.03,  baseEnergy: 999, mergeThresh: 999 },
+];
+
+// ── ORGANISM ─────────────────────────────────────
+const tiers = [[], [], [], [], [], [], [], []]; // organisms by tier
+
+class Organism {
+  constructor(tier, x, y, traits) {
+    const cfg = TIER_CONFIG[tier];
+    this.tier = tier;
+    this.x = x; this.y = y;
+    this.vx = rand(-0.5, 0.5); this.vy = rand(-0.5, 0.5);
+    this.traits = traits || {};
+    this.energy = cfg.baseEnergy * 0.6;
+    this.maxEnergy = cfg.baseEnergy + calcComplexity(this.traits) * (5 + tier * 3);
+    this.size = cfg.baseSize;
+    this.hue = rand(cfg.hueRange[0], cfg.hueRange[1]);
+    this.age = 0;
+    this.alive = true;
+    this.wanderAngle = rand(0, Math.PI * 2);
+
+    // merge state
+    this.mergePartner = null;
+    this.mergeProgress = 0; // 0→1, merge completes at 1
+    this.mergeCooldown = 0;
+  }
+
+  get complexity() { return calcComplexity(this.traits); }
+
+  update(t, dt) {
+    this.age += dt;
+    this.mergeCooldown = Math.max(0, this.mergeCooldown - dt * 0.02);
+    const cfg = TIER_CONFIG[this.tier];
+    const complexity = this.complexity;
+
+    // ── MERGING STATE ──
+    if (this.mergePartner) {
+      const partner = this.mergePartner;
+      if (!partner.alive || !partner.mergePartner || partner.mergePartner !== this) {
+        this.mergePartner = null;
+        this.mergeProgress = 0;
+        return;
+      }
+      // spiral toward partner
+      const dx = partner.x - this.x, dy = partner.y - this.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const perpX = -dy / d, perpY = dx / d;
+      const spiralForce = 2;
+      const inwardForce = 1.5 + this.mergeProgress * 3;
+      this.vx += (dx / d * inwardForce + perpX * spiralForce * (1 - this.mergeProgress)) * dt;
+      this.vy += (dy / d * inwardForce + perpY * spiralForce * (1 - this.mergeProgress)) * dt;
+      this.vx *= 0.95; this.vy *= 0.95;
+      this.x += this.vx * dt; this.y += this.vy * dt;
+
+      this.mergeProgress += 0.003 * dt;
+
+      // complete merge when close enough and progress sufficient
+      if (d < this.size + partner.size && this.mergeProgress > 0.7) {
+        this.completeMerge(partner);
+      }
+      return;
+    }
+
+    // ── ENERGY ──
+    const tax = evilTax(complexity, this.tier);
+    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * dt;
+    if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
+
+    if (this.tier === 0) {
+      // TIER 0: photosynthesis
+      const n = nutrientAt(this.x, this.y, t);
+      const rootBonus = 1 + has(this.traits, 'root') * 0.4;
+      this.energy += (0.25 + n * 0.7) * rootBonus * dt;
+
+      // symbiosis
+      if (has(this.traits, 'symbiosis') && Math.random() < 0.005) {
+        for (const o of tiers[0]) {
+          if (o !== this && o.alive && dist2(this, o) < 40 && o.energy < o.maxEnergy * 0.4) {
+            const share = this.energy * 0.04;
+            o.energy += share; this.energy -= share;
+            break;
+          }
+        }
+      }
+    } else {
+      // TIER 1+: hunt lower tier
+      this.hunt(t, dt);
+    }
+
+    // die
+    if (this.energy <= 0) { this.die(); return; }
+    if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
+
+    // ── FLEE from higher tier ──
+    if (this.tier < 6) {
+      const predTier = this.tier + 1;
+      if (tiers[predTier]) {
+        const fleeRange = 80 + has(this.traits, 'vision') * 30 + this.tier * 10;
+        for (const p of tiers[predTier]) {
+          if (!p.alive) continue;
+          const d = dist2(this, p);
+          if (d < fleeRange) {
+            const dx = this.x - p.x, dy = this.y - p.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const force = (fleeRange - d) / fleeRange * (2.5 + has(this.traits, 'speed') * 0.5);
+            this.vx += (dx / len) * force * dt;
+            this.vy += (dy / len) * force * dt;
+
+            // signal: warn neighbors
+            if (has(this.traits, 'signal') && Math.random() < 0.05) {
+              for (const ally of tiers[this.tier]) {
+                if (ally !== this && ally.alive && dist2(this, ally) < 60) {
+                  const fdx = ally.x - p.x, fdy = ally.y - p.y;
+                  const fl = Math.hypot(fdx, fdy) || 1;
+                  ally.vx += (fdx / fl) * 1.2 * dt;
+                  ally.vy += (fdy / fl) * 1.2 * dt;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // ── MOVEMENT ──
+    if (this.tier === 0 && has(this.traits, 'root') >= 2) {
+      // deep-rooted plants barely move
+    } else if (!has(this.traits, 'flight')) {
+      const f = getFlow(this.x, this.y);
+      const flowStr = this.tier === 0 ? 0.25 : 0.35;
+      this.vx += f.x * flowStr * dt;
+      this.vy += f.y * flowStr * dt;
+    }
+
+    if (this.tier === 0) {
+      // gentle wander for molecules
+      this.wanderAngle += rand(-0.2, 0.2) * dt;
+      this.vx += Math.cos(this.wanderAngle) * 0.1 * dt;
+      this.vy += Math.sin(this.wanderAngle) * 0.1 * dt;
+    }
+
+    const maxSpeed = 1 + this.tier * 0.3 + has(this.traits, 'speed') * 0.5;
+    const speed = Math.hypot(this.vx, this.vy);
+    if (speed > maxSpeed) { this.vx *= maxSpeed / speed; this.vy *= maxSpeed / speed; }
+    this.vx *= 0.98; this.vy *= 0.98;
+    this.x += this.vx * dt; this.y += this.vy * dt;
+    this.x = wrap(this.x, W); this.y = wrap(this.y, H);
+
+    // size
+    this.size = cfg.baseSize * (0.6 + 0.4 * this.energy / this.maxEnergy);
+
+    // ── REPRODUCE ──
+    const reprThresh = 0.75 - this.tier * 0.02;
+    const reprChance = 0.005 - this.tier * 0.0005;
+    if (this.energy > this.maxEnergy * reprThresh && tiers[this.tier].length < cfg.maxPop && Math.random() < reprChance) {
+      const sporeRange = 15 + has(this.traits, 'spore') * 25 + this.tier * 5;
+      const childTraits = mutate(this.traits, 0.25 + this.tier * 0.03);
+      const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits);
+      tiers[this.tier].push(child);
+      this.energy *= 0.4;
+    }
+
+    // ── CHECK MERGE POTENTIAL ──
+    if (this.tier < 7 && this.mergeCooldown <= 0 && complexity >= cfg.mergeThresh && this.energy > this.maxEnergy * 0.8) {
+      this.seekMerge();
+    }
+  }
+
+  hunt(t, dt) {
+    const preyTier = this.tier - 1;
+    const prey = tiers[preyTier];
+    if (!prey) return;
+
+    const visionRange = 120 + has(this.traits, 'vision') * 50 + this.tier * 20;
+    let nearest = null, nd = Infinity;
+
+    for (const p of prey) {
+      if (!p.alive || p.mergePartner) continue;
+      let d = dist2(this, p);
+      if (has(p.traits, 'camo')) d *= 1 + has(p.traits, 'camo') * 0.35;
+      if (d < visionRange && d < nd) { nd = d; nearest = p; }
+    }
+
+    if (nearest) {
+      const dx = nearest.x - this.x, dy = nearest.y - this.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const urgency = this.energy < this.maxEnergy * 0.4 ? 2.5 : 1.5;
+      this.vx += (dx / len) * urgency * dt;
+      this.vy += (dy / len) * urgency * dt;
+
+      // catch
+      const catchRange = this.size + nearest.size;
+      if (nd < catchRange) {
+        // armor defense
+        if (has(nearest.traits, 'armor') && Math.random() < has(nearest.traits, 'armor') * 0.12) {
+          spawnParticles(nearest.x, nearest.y, 50, 2, 0.8);
+          return;
+        }
+        const eff = 0.55 + has(this.traits, 'efficiency') * 0.08;
+        this.energy = Math.min(this.energy + nearest.energy * eff, this.maxEnergy);
+        nearest.die();
+      }
+    } else {
+      // also eat tier-2 if desperate
+      if (this.tier >= 2 && this.energy < this.maxEnergy * 0.35) {
+        const lowerPrey = tiers[preyTier - 1];
+        if (lowerPrey) {
+          for (const p of lowerPrey) {
+            if (!p.alive) continue;
+            const d = dist2(this, p);
+            if (d < visionRange * 0.6) {
+              const dx = p.x - this.x, dy = p.y - this.y;
+              const len = Math.hypot(dx, dy) || 1;
+              this.vx += (dx / len) * 1.2 * dt;
+              this.vy += (dy / len) * 1.2 * dt;
+              if (d < this.size + p.size) {
+                this.energy = Math.min(this.energy + p.energy * 0.4, this.maxEnergy);
+                p.die();
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // wander
+      this.wanderAngle += rand(-0.4, 0.4) * dt;
+      this.vx += Math.cos(this.wanderAngle) * 0.4 * dt;
+      this.vy += Math.sin(this.wanderAngle) * 0.4 * dt;
+    }
+
+    // cooperate: pack bonus
+    if (has(this.traits, 'cooperate')) {
+      let nearby = 0;
+      for (const o of tiers[this.tier]) {
+        if (o !== this && o.alive && dist2(this, o) < 50 + this.tier * 10) nearby++;
+      }
+      if (nearby > 0) this.energy += 0.015 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * dt;
+    }
+
+    // hive: share energy with struggling same-tier
+    if (has(this.traits, 'hive') && this.energy > this.maxEnergy * 0.6) {
+      for (const o of tiers[this.tier]) {
+        if (o !== this && o.alive && dist2(this, o) < 70 && o.energy < o.maxEnergy * 0.25) {
+          const share = this.energy * 0.02;
+          o.energy += share; this.energy -= share;
+          break;
+        }
+      }
+    }
+  }
+
+  seekMerge() {
+    const sameTier = tiers[this.tier];
+    const mergeRange = 120 + this.tier * 30;
+    for (const o of sameTier) {
+      if (o === this || !o.alive || o.mergePartner || o.mergeCooldown > 0) continue;
+      if (o.complexity < TIER_CONFIG[this.tier].mergeThresh) continue;
+      if (o.energy < o.maxEnergy * 0.8) continue;
+      const d = dist2(this, o);
+      if (d < mergeRange) {
+        // begin merge
+        this.mergePartner = o;
+        o.mergePartner = this;
+        this.mergeProgress = 0;
+        o.mergeProgress = 0;
+        return;
+      }
+    }
+  }
+
+  completeMerge(partner) {
+    const newTier = this.tier + 1;
+    if (newTier >= TIER_CONFIG.length) return;
+
+    const newTraits = mergeTraits(this.traits, partner.traits);
+    const mx = (this.x + partner.x) / 2;
+    const my = (this.y + partner.y) / 2;
+
+    // the new organism
+    const evolved = new Organism(newTier, mx, my, newTraits);
+    evolved.energy = evolved.maxEnergy * 0.7;
+    evolved.mergeCooldown = 8;
+    tiers[newTier].push(evolved);
+
+    // dramatic effects
+    const hue = TIER_CONFIG[newTier].hueRange[0];
+    spawnParticles(mx, my, hue, 25 + newTier * 10, 1.5 + newTier * 0.5);
+    spawnShockwave(mx, my, hue);
+
+    // announce if first time
+    if (!achieved.has(newTier)) {
+      achieved.add(newTier);
+      highestTier = newTier;
+      const trans = TRANSITIONS[newTier];
+      if (trans) announce(trans.name, trans.desc);
+      initNutrients();
+    }
+
+    // remove the merging pair
+    this.alive = false;
+    partner.alive = false;
+  }
+
+  die() {
+    this.alive = false;
+    const particles_count = 3 + this.tier * 2;
+    spawnParticles(this.x, this.y, this.hue, particles_count, 0.8);
+
+    // death feeds lower tiers
+    if (this.tier > 0) {
+      const feedTier = this.tier - 1;
+      const cfg = TIER_CONFIG[feedTier];
+      const count = 1 + this.tier;
+      for (let i = 0; i < count && tiers[feedTier].length < cfg.maxPop; i++) {
+        const t = this.tier >= 2 ? mutate(this.traits, 0.3) : (feedTier === 0 ? { root: 1 } : { speed: 1 });
+        tiers[feedTier].push(new Organism(feedTier, this.x + rand(-25, 25), this.y + rand(-25, 25), t));
+      }
+    }
+
+    // toxin
+    if (has(this.traits, 'toxin')) {
+      const predTier = this.tier + 1;
+      if (tiers[predTier]) {
+        for (const p of tiers[predTier]) {
+          if (dist2(this, p) < 40) p.energy -= has(this.traits, 'toxin') * 6;
+        }
+      }
+    }
+  }
+
+  draw() {
+    if (!this.alive) return;
+    const alpha = Math.min(this.age * 1.5, 0.9);
+    const complexity = this.complexity;
+    const traitKeys = Object.keys(this.traits);
+    const n = traitKeys.length;
+
+    // merge glow
+    if (this.mergePartner && this.mergePartner.alive) {
+      const partner = this.mergePartner;
+      const prog = this.mergeProgress;
+      // energy arc between merging pair
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      const mx = (this.x + partner.x) / 2 + Math.sin(gameTime * 8) * 20 * (1 - prog);
+      const my = (this.y + partner.y) / 2 + Math.cos(gameTime * 8) * 20 * (1 - prog);
+      ctx.quadraticCurveTo(mx, my, partner.x, partner.y);
+      ctx.strokeStyle = `hsla(${this.hue + 60}, 80%, 70%, ${0.15 + prog * 0.5})`;
+      ctx.lineWidth = 1 + prog * 3;
+      ctx.stroke();
+
+      // intensifying glow
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size * (2 + prog * 4), 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * (2 + prog * 4));
+      g.addColorStop(0, `hsla(${this.hue + 60}, 80%, 80%, ${prog * 0.25})`);
+      g.addColorStop(1, `hsla(${this.hue + 60}, 80%, 80%, 0)`);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    if (this.tier > 0) ctx.rotate(Math.atan2(this.vy, this.vx));
+
+    const s = this.size;
+
+    if (this.tier === 0) {
+      // ── MOLECULES: circles with organelle dots ──
+      const pulse = 1 + Math.sin(this.age * 3) * 0.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue}, 55%, 42%, ${alpha})`;
+      ctx.fill();
+      if (n > 1) {
+        for (let i = 0; i < Math.min(n, 5); i++) {
+          const a = (i / Math.min(n, 5)) * Math.PI * 2 + this.age * 0.5;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * s * 0.4, Math.sin(a) * s * 0.4, 1, 0, Math.PI * 2);
+          ctx.fillStyle = `hsla(${this.hue + 40}, 50%, 55%, ${alpha * 0.6})`;
+          ctx.fill();
+        }
+      }
+
+    } else if (this.tier === 1) {
+      // ── PROTOCELLS: membrane-bound ──
+      ctx.beginPath();
+      ctx.arc(0, 0, s, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue}, 50%, 38%, ${alpha * 0.7})`;
+      ctx.fill();
+      ctx.strokeStyle = `hsla(${this.hue + 20}, 40%, 55%, ${alpha * 0.5})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // internal structure
+      for (let i = 0; i < Math.min(n, 6); i++) {
+        const a = (i / Math.min(n, 6)) * Math.PI * 2 + this.age * 0.3;
+        const r = s * 0.5;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${this.hue - 30}, 60%, 50%, ${alpha * 0.5})`;
+        ctx.fill();
+      }
+      // eye
+      ctx.beginPath();
+      ctx.arc(s * 0.5, -s * 0.2, 1.2, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,255,${alpha * 0.6})`;
+      ctx.fill();
+
+    } else if (this.tier === 2) {
+      // ── EUKARYOTES: complex internal organelles, nucleus ──
+      // outer membrane
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 1.3, s * 0.9, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue}, 45%, 35%, ${alpha * 0.7})`;
+      ctx.fill();
+      ctx.strokeStyle = `hsla(${this.hue}, 35%, 50%, ${alpha * 0.4})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // nucleus
+      ctx.beginPath();
+      ctx.arc(-s * 0.15, 0, s * 0.35, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue + 40}, 50%, 45%, ${alpha * 0.8})`;
+      ctx.fill();
+      // mitochondria (the endosymbiont!)
+      for (let i = 0; i < Math.min(n - 1, 5); i++) {
+        const a = (i / 5) * Math.PI * 2 + this.age * 0.4;
+        const r = s * 0.6;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * r, Math.sin(a) * r, 2.5, 1.5, a, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${this.hue - 60}, 60%, 45%, ${alpha * 0.5})`;
+        ctx.fill();
+      }
+      // eyes
+      const eyes = Math.min(1 + has(this.traits, 'vision'), 3);
+      for (let i = 0; i < eyes; i++) {
+        ctx.beginPath();
+        ctx.arc(s * 0.7, -s * 0.3 + i * s * 0.3, 1.3, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,255,255,${alpha * 0.7})`;
+        ctx.fill();
+      }
+
+    } else if (this.tier === 3) {
+      // ── MULTICELLULAR: cluster of differentiated cells ──
+      const cellCount = Math.min(4 + n, 12);
+      // draw cell cluster
+      for (let i = 0; i < cellCount; i++) {
+        const ring = i < 1 ? 0 : (i < 5 ? 1 : 2);
+        const angleInRing = ring === 0 ? 0 : ((i - (ring === 1 ? 1 : 5)) / (ring === 1 ? 4 : Math.max(cellCount - 5, 1))) * Math.PI * 2;
+        const r = ring * s * 0.45;
+        const cx = Math.cos(angleInRing + this.age * 0.1) * r;
+        const cy = Math.sin(angleInRing + this.age * 0.1) * r;
+        const cellSize = s * (ring === 0 ? 0.4 : 0.3);
+        const cellHue = this.hue + ring * 25;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cellSize, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${cellHue}, 50%, 40%, ${alpha * 0.7})`;
+        ctx.fill();
+        ctx.strokeStyle = `hsla(${cellHue}, 30%, 50%, ${alpha * 0.3})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+      // outer boundary
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 1.1, 0, Math.PI * 2);
+      ctx.strokeStyle = `hsla(${this.hue}, 30%, 50%, ${alpha * 0.2})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+    } else if (this.tier === 4) {
+      // ── EUSOCIAL: angular, aggressive, structured ──
+      const segments = 3 + Math.min(n, 6);
+      ctx.beginPath();
+      for (let i = 0; i < segments; i++) {
+        const a = (i / segments) * Math.PI * 2 - Math.PI / 2;
+        const mod = i % 2 === 0 ? 1 : 0.7;
+        const px = Math.cos(a) * s * mod;
+        const py = Math.sin(a) * s * mod;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `hsla(${this.hue}, 60%, 38%, ${alpha})`;
+      ctx.fill();
+      ctx.strokeStyle = `hsla(${this.hue + 30}, 40%, 55%, ${alpha * 0.5})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // internal divisions
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * s * 0.8, Math.sin(a) * s * 0.8);
+        ctx.strokeStyle = `hsla(${this.hue - 20}, 40%, 50%, ${alpha * 0.2})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+      // multiple eyes
+      const eyes = Math.min(2 + has(this.traits, 'vision'), 5);
+      for (let i = 0; i < eyes; i++) {
+        const a = ((i / eyes) - 0.5) * 1.2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * s * 0.4, Math.sin(a) * s * 0.4 - s * 0.2, 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,200,100,${alpha * 0.8})`;
+        ctx.fill();
+      }
+
+    } else if (this.tier === 5) {
+      // ── LINGUISTIC: radiant, signal-emitting ──
+      // body
+      const sides = 6 + Math.min(n, 8);
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const wobble = Math.sin(gameTime * 2 + i * 1.5) * s * 0.08;
+        const px = Math.cos(a) * (s + wobble);
+        const py = Math.sin(a) * (s + wobble);
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `hsla(${this.hue}, 55%, 40%, ${alpha})`;
+      ctx.fill();
+      // emanating signals (language!)
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + gameTime * 0.5;
+        const waveR = s * (1.5 + Math.sin(gameTime * 3 + i * 2) * 0.5);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * waveR * 0.3, Math.sin(a) * waveR * 0.3, waveR, a - 0.3, a + 0.3);
+        ctx.strokeStyle = `hsla(${this.hue + 60}, 60%, 60%, ${alpha * 0.15})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+    } else {
+      // ── TIER 6+: TRANSCENDENT ──
+      const sides = 12 + n;
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const wobble = Math.sin(gameTime * 1.5 + i * 0.8) * s * 0.12;
+        const px = Math.cos(a) * (s + wobble);
+        const py = Math.sin(a) * (s + wobble);
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, s);
+      grad.addColorStop(0, `hsla(45, 80%, 85%, ${alpha})`);
+      grad.addColorStop(0.5, `hsla(${this.hue}, 60%, 50%, ${alpha * 0.8})`);
+      grad.addColorStop(1, `hsla(${this.hue + 120}, 50%, 40%, ${alpha * 0.6})`);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // trait effects drawn in world space
+    if (has(this.traits, 'biolum')) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, s * 2.5, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(this.x, this.y, s * 0.5, this.x, this.y, s * 2.5);
+      g.addColorStop(0, `hsla(${this.hue + 50}, 80%, 70%, ${alpha * 0.12})`);
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    if (has(this.traits, 'web')) {
+      ctx.strokeStyle = `hsla(0, 0%, 80%, ${alpha * 0.05})`;
+      ctx.lineWidth = 0.3;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + this.age * 0.1;
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y);
+        ctx.lineTo(this.x + Math.cos(a) * s * 4, this.y + Math.sin(a) * s * 4);
+        ctx.stroke();
+      }
+    }
+
+    // complexity glow for high-complexity organisms
+    if (complexity > 5) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, s * 3.5, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, s * 3.5);
+      g.addColorStop(0, `hsla(${this.hue}, 50%, 55%, ${Math.min(complexity * 0.008, 0.08)})`);
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    // tier 3+ aura
+    if (this.tier >= 3) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, s * (3 + this.tier), 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(this.x, this.y, s, this.x, this.y, s * (3 + this.tier));
+      g.addColorStop(0, `hsla(${this.hue}, 50%, 50%, ${alpha * 0.06})`);
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  }
+}
+
+// ── DRAW BACKGROUND ──────────────────────────────
+function drawBackground(t) {
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const n = nutrientAt(x * GRID, y * GRID, t);
       if (n > 0.05) {
         ctx.beginPath();
         ctx.arc(x * GRID + GRID / 2, y * GRID + GRID / 2, GRID * 0.4 * n, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${130 + era * 15}, 30%, 20%, ${n * 0.08})`;
+        ctx.fillStyle = `hsla(${120 + highestTier * 12}, 25%, 18%, ${n * 0.06})`;
         ctx.fill();
       }
     }
   }
 }
 
-// --- ERA SYSTEM ---
-const ERAS = [
-  { threshold: 0,   name: 'Primordial',    desc: 'Simple organisms drift. Complexity stirs.' },
-  { threshold: 3,   name: 'Awakening',     desc: 'Traits emerge. The fit survive.' },
-  { threshold: 6,   name: 'Diversification', desc: 'Synergies form. Cooperation begins.' },
-  { threshold: 10,  name: 'Arms Race',     desc: 'Predator and prey escalate.' },
-  { threshold: 15,  name: 'Apex Dawn',     desc: 'A fourth tier emerges from the complex.' },
-  { threshold: 22,  name: 'Symbiocene',    desc: 'Hive minds and shared consciousness.' },
-  { threshold: 30,  name: 'Transcendence',  desc: 'Complexity approaches infinity.' },
-  { threshold: 45,  name: 'Singularity',   desc: 'The ecosystem dreams.' },
-  { threshold: 70,  name: '∞',             desc: 'Beyond.' },
-];
-
-function checkEra() {
-  for (let i = ERAS.length - 1; i >= 0; i--) {
-    if (peakComplexity >= ERAS[i].threshold) {
-      if (era !== i) {
-        era = i;
-        eraName = ERAS[i].name;
-        showMilestone(`${ERAS[i].name}\n${ERAS[i].desc}`);
-        if (i >= 3) initNutrients(); // reshape environment
-      }
-      break;
-    }
-  }
-}
-
-function showMilestone(text) {
-  milestoneEl.textContent = text;
-  milestoneEl.style.color = 'rgba(255,255,255,0.6)';
-  milestoneTimer = 4;
-}
-
-// --- INIT ---
+// ── SEED ─────────────────────────────────────────
 function seed() {
-  for (let i = 0; i < 150; i++) plants.push(new Plant(rand(0, W), rand(0, H)));
-  for (let i = 0; i < 40; i++) herbivores.push(new Herbivore(rand(0, W), rand(0, H)));
-  for (let i = 0; i < 10; i++) predators.push(new Predator(rand(0, W), rand(0, H)));
+  for (let i = 0; i < 200; i++) {
+    const traits = {};
+    const t = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+    traits[t] = 1;
+    if (Math.random() < 0.3) traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
+    tiers[0].push(new Organism(0, rand(0, W), rand(0, H), traits));
+  }
 }
 seed();
 
@@ -883,138 +939,150 @@ function cull(arr) {
 }
 
 function spontaneousGrowth(t) {
-  if (plants.length < PLANT_MAX && Math.random() < PLANT_SPAWN_RATE) {
+  if (tiers[0].length < TIER_CONFIG[0].maxPop && Math.random() < 0.12) {
     const x = rand(0, W), y = rand(0, H);
     const n = nutrientAt(x, y, t);
-    if (Math.random() < n + 0.2) {
-      // new plants occasionally inherit traits from the ecosystem
-      let traits = { deep_root: 1 };
-      if (era >= 2 && Math.random() < 0.3) {
-        const donor = plants[Math.floor(Math.random() * plants.length)];
-        if (donor) traits = mutateTrait(donor.traits, MUTATION_RATE * 0.5);
+    if (Math.random() < n + 0.15) {
+      let traits = { root: 1 };
+      // sometimes inherit from ecosystem
+      if (tiers[0].length > 0 && Math.random() < 0.25) {
+        const donor = tiers[0][Math.random() * tiers[0].length | 0];
+        if (donor) traits = mutate(donor.traits, 0.3);
       }
-      plants.push(new Plant(x, y, traits));
+      tiers[0].push(new Organism(0, x, y, traits));
     }
   }
 }
 
 function ensurePopulation() {
-  if (herbivores.length < 5) {
-    for (let i = 0; i < 8; i++) {
-      let traits = { speed: 1, vision: 1 };
-      if (era >= 1) {
-        traits[randomTrait()] = 1;
-        if (era >= 3) traits[randomTrait()] = 1;
-      }
-      herbivores.push(new Herbivore(rand(0, W), rand(0, H), traits));
+  // tier 0: always need molecules
+  if (tiers[0].length < 40) {
+    for (let i = 0; i < 20; i++) {
+      const traits = { root: 1 };
+      if (highestTier >= 1) traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
+      tiers[0].push(new Organism(0, rand(0, W), rand(0, H), traits));
     }
   }
-  if (predators.length < 2) {
-    for (let i = 0; i < 4; i++) {
-      let traits = { speed: 1, vision: 1 };
-      if (era >= 2) {
-        traits[randomTrait()] = 1;
-        traits[randomTrait()] = 1;
+  // ensure prey exists for any predator tier that exists
+  for (let tier = 1; tier < tiers.length; tier++) {
+    if (tiers[tier].length > 0 && tiers[tier - 1].length < 8) {
+      const cfg = TIER_CONFIG[tier - 1];
+      for (let i = 0; i < 10; i++) {
+        let traits = {};
+        if (tier - 1 === 0) {
+          traits = { root: 1 };
+          traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
+        } else {
+          // give them some complexity so they can survive and potentially merge
+          for (let j = 0; j < tier; j++) traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
+        }
+        tiers[tier - 1].push(new Organism(tier - 1, rand(0, W), rand(0, H), traits));
       }
-      predators.push(new Predator(rand(0, W), rand(0, H), traits));
     }
   }
 }
 
-// --- COMPUTE GLOBAL COMPLEXITY ---
-function computeGlobalComplexity() {
-  let total = 0, count = 0;
-  let max = 0;
-  const all = [...plants, ...herbivores, ...predators, ...apexes];
-  for (const o of all) {
-    const c = o.complexity;
-    total += c;
-    count++;
-    if (c > max) max = c;
-  }
-  globalComplexity = count > 0 ? total / count : 0;
-  peakComplexity = Math.max(peakComplexity, max);
+// ── ANNOUNCE ─────────────────────────────────────
+function announce(name, desc) {
+  announceEl.querySelector('.name').textContent = name;
+  announceEl.querySelector('.desc').textContent = desc;
+  announceEl.style.opacity = '1';
+  announceTimer = 6;
 }
 
-// --- STATS ---
+// ── STATS ────────────────────────────────────────
 let statsTimer = 0;
+let peakComplexity = 0;
+let avgComplexity = 0;
+
 function updateStats(dt) {
   statsTimer += dt;
-  if (statsTimer > 0.5) {
-    statsTimer = 0;
-    computeGlobalComplexity();
-    checkEra();
 
-    // find most complex organism
-    let maxC = 0, maxType = '';
-    for (const o of [...apexes, ...predators, ...herbivores, ...plants]) {
+  if (announceTimer > 0) {
+    announceTimer -= dt * 0.02;
+    if (announceTimer <= 0) announceEl.style.opacity = '0';
+  }
+
+  if (statsTimer < 30) return;
+  statsTimer = 0;
+
+  // compute complexity
+  let total = 0, count = 0, maxC = 0;
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) {
       const c = o.complexity;
-      if (c > maxC) {
-        maxC = c;
-        maxType = o instanceof Apex ? 'apex' : o instanceof Predator ? 'predator' : o instanceof Herbivore ? 'herbivore' : 'plant';
-      }
-    }
-
-    statsEl.innerHTML = [
-      `<span style="color:hsla(130,50%,50%,0.5)">◈ ${plants.length}</span>`,
-      `<span style="color:hsla(200,50%,55%,0.5)">◇ ${herbivores.length}</span>`,
-      `<span style="color:hsla(15,55%,50%,0.5)">△ ${predators.length}</span>`,
-      apexes.length ? `<span style="color:hsla(280,55%,55%,0.5)">⬡ ${apexes.length}</span>` : '',
-      `<span style="color:rgba(255,255,255,0.25)">complexity ${globalComplexity.toFixed(1)} · peak ${peakComplexity.toFixed(1)}</span>`,
-    ].filter(Boolean).join('');
-
-    const barPct = Math.min(peakComplexity / 70 * 100, 100);
-    complexityFill.style.width = barPct + '%';
-
-    eraEl.innerHTML = `<div class="era-name">${eraName}</div>${ERAS[era]?.desc || ''}`;
-  }
-
-  // milestone fade
-  if (milestoneTimer > 0) {
-    milestoneTimer -= dt * 0.02;
-    if (milestoneTimer <= 0) {
-      milestoneEl.style.color = 'rgba(255,255,255,0)';
+      total += c; count++;
+      if (c > maxC) maxC = c;
     }
   }
+  avgComplexity = count > 0 ? total / count : 0;
+  peakComplexity = Math.max(peakComplexity, maxC);
+
+  // stats
+  const parts = [];
+  const tierSymbols = ['·', '○', '◎', '❖', '⬡', '✦', '★', '∞'];
+  for (let i = 0; i <= Math.min(highestTier + 1, 7); i++) {
+    if (tiers[i].length > 0) {
+      const cfg = TIER_CONFIG[i];
+      const hue = (cfg.hueRange[0] + cfg.hueRange[1]) / 2;
+      parts.push(`<span style="color:hsla(${hue},45%,55%,0.5)">${tierSymbols[i]} ${tiers[i].length}</span>`);
+    }
+  }
+  parts.push(`<span style="color:rgba(255,255,255,0.2)">complexity ${avgComplexity.toFixed(1)} · peak ${peakComplexity.toFixed(1)}</span>`);
+  statsEl.innerHTML = parts.join('');
+
+  // bar
+  barFill.style.width = Math.min(peakComplexity / 25 * 100, 100) + '%';
+
+  // timeline
+  let html = '<div class="label">Transitions</div>';
+  for (let i = 0; i < TRANSITIONS.length; i++) {
+    const t = TRANSITIONS[i];
+    const isAchieved = achieved.has(t.tier);
+    const isLatest = t.tier === highestTier && isAchieved;
+    const cls = isLatest ? 'latest' : (isAchieved ? 'achieved' : '');
+    const prefix = isAchieved ? '▸ ' : '  ';
+    html += `<div class="${cls}">${prefix}${t.name}</div>`;
+  }
+  timelineEl.innerHTML = html;
 }
 
-// --- MAIN LOOP ---
+// ── MAIN LOOP ────────────────────────────────────
 let lastTime = 0;
 function frame(time) {
   const rawDt = (time - lastTime) / 1000;
   const dt = Math.min(rawDt, 0.05) * 60;
   lastTime = time;
-  totalTime = time * 0.001;
-  const t = totalTime;
+  gameTime = time * 0.001;
 
-  // background fade — slightly varies with era
-  const bgAlpha = 0.12 + era * 0.005;
-  ctx.fillStyle = `rgba(10, 14, 20, ${bgAlpha})`;
+  const bgAlpha = 0.12 + highestTier * 0.004;
+  ctx.fillStyle = `rgba(6, 10, 16, ${bgAlpha})`;
   ctx.fillRect(0, 0, W, H);
 
-  updateFlow(t);
-  drawFlow(t);
-  spontaneousGrowth(t);
+  updateFlow(gameTime);
+  drawBackground(gameTime);
+  spontaneousGrowth(gameTime);
   ensurePopulation();
 
-  for (const p of plants) p.update(t, dt);
-  for (const h of herbivores) h.update(t, dt);
-  for (const p of predators) p.update(t, dt);
-  for (const a of apexes) a.update(t, dt);
+  // update all tiers
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) o.update(gameTime, dt);
+    cull(tiers[tier]);
+  }
   updateParticles(dt);
 
-  cull(plants); cull(herbivores); cull(predators); cull(apexes);
-
-  for (const p of plants) p.draw();
-  for (const h of herbivores) h.draw();
+  // draw low tiers first
+  for (let tier = 0; tier < tiers.length; tier++) {
+    for (const o of tiers[tier]) o.draw();
+  }
   drawParticles();
-  for (const p of predators) p.draw();
-  for (const a of apexes) a.draw();
 
   updateStats(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+addEventListener('resize', () => { resize(); initFlow(); initNutrients(); });
 </script>
 </body>
 </html>
