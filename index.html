@@ -2035,6 +2035,20 @@ class Organism {
         }
         triggerNarrative('epigenetic', 'The scars of the parent become the armor of the child.');
       }
+      // Ecosystem memory: memorials transmit ghost traits to nearby births
+      for (const m of memorials) {
+        if (m.tier > this.tier && dist2(this, m) < 60 && m.life > 0.3) {
+          const ghostTraits = Object.entries(m.traits).filter(([,v]) => v > 0);
+          if (ghostTraits.length > 0) {
+            const [gt, gv] = ghostTraits[Math.random() * ghostTraits.length | 0];
+            if (!childTraits[gt] || childTraits[gt] < gv * 0.5) {
+              childTraits[gt] = Math.ceil(gv * 0.3); // ghost inheritance — faint echo
+              triggerNarrative('ghost_inheritance', 'The dead teach the living. A trait resurfaces from the substrate.');
+            }
+          }
+          break;
+        }
+      }
       const child = new Organism(this.tier, this.x + rand(-sporeRange, sporeRange), this.y + rand(-sporeRange, sporeRange), childTraits, this.lineageId);
       // pass along territorial knowledge and transgenerational stress
       child.huntMemX = this.huntMemX; child.huntMemY = this.huntMemY;
