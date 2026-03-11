@@ -1766,6 +1766,9 @@ class Organism {
     // Red Queen: track evolutionary stagnation
     this.lastMutationAge = 0; // age at last mutation
     this.redQueenPenalty = 0; // accumulates when stagnant
+    // Dormancy
+    this.dormant = false;
+    this.dormantTimer = 0;
   }
 
   get complexity() { return calcComplexity(this.traits); }
@@ -1783,6 +1786,28 @@ class Organism {
     this.mergeCooldown = Math.max(0, this.mergeCooldown - dt * 0.02);
     const cfg = TIER_CONFIG[this.tier];
     const complexity = this.complexity;
+
+    // Dormancy: spore-bearing organisms enter stasis when energy is critically low
+    if (this.dormant) {
+      this.dormantTimer -= dt;
+      this.energy -= cfg.baseDrain * 0.02 * dt; // minimal drain while dormant
+      // Wake up when conditions improve
+      const localNutrient = nutrientAt(this.x, this.y, t);
+      if (this.dormantTimer <= 0 || localNutrient > 0.6 || (ecosystemPhase === 'golden_age' || ecosystemPhase === 'genesis')) {
+        this.dormant = false;
+        this.energy = Math.max(this.energy, this.maxEnergy * 0.3);
+        triggerNarrative('dormancy_wake', 'The spore cracks open. Life waited, and the wait was worth it.');
+      }
+      if (this.energy <= 0) { this.die(); }
+      return;
+    }
+    // Enter dormancy: low energy + spore trait + harsh conditions
+    if (!this.dormant && has(this.traits, 'spore') > 0.5 && this.energy < this.maxEnergy * 0.15 &&
+        (ecosystemPhase === 'crisis' || ecosystemPhase === 'upheaval' || this.energy < this.maxEnergy * 0.08)) {
+      this.dormant = true;
+      this.dormantTimer = 300 + has(this.traits, 'spore') * 100; // longer dormancy with more spore
+      triggerNarrative('dormancy', 'The organism seals itself. Time passes. It waits for a better world.');
+    }
 
     if (this.mergePartner) {
       const partner = this.mergePartner;
@@ -2810,6 +2835,28 @@ class Organism {
       dg.addColorStop(1, 'transparent');
       ctx.fillStyle = dg;
       ctx.fill();
+    }
+
+    // Dormant organisms: dim, crystalline appearance
+    if (this.dormant) {
+      ctx.save();
+      ctx.globalAlpha = 0.3 + Math.sin(gameTime + this.age) * 0.1;
+      ctx.beginPath();
+      // Hexagonal spore shape
+      for (let i = 0; i < 6; i++) {
+        const angle = i * Math.PI / 3;
+        const px = this.x + Math.cos(angle) * this.size * 1.5;
+        const py = this.y + Math.sin(angle) * this.size * 1.5;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = `hsla(${this.hue}, 30%, 50%, 0.5)`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = `hsla(${this.hue}, 20%, 30%, 0.3)`;
+      ctx.fill();
+      ctx.restore();
+      return; // skip normal drawing
     }
 
     // consciousness halo: aware organisms emit thought particles
