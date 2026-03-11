@@ -522,6 +522,8 @@ let migrationTier = 0;
 
 function startCataclysm() {
   const types = ['meteor', 'toxic', 'solar', 'migration'];
+  // mass extinction: rare, devastating, but opens niches for explosive diversification
+  if (highestTier >= 4 && totalGenerations > 500 && Math.random() < 0.15) types.push('extinction');
   const pick = types[Math.random() * types.length | 0];
   cataclysmDuration = rand(8, 12);
   cataclysmTimer = cataclysmDuration;
@@ -575,6 +577,32 @@ function startCataclysm() {
     const angle = rand(0, Math.PI * 2);
     migrationDir = { x: Math.cos(angle), y: Math.sin(angle) };
     activeCataclysm = { type: 'migration', name: 'Migration Wave', sub: TIER_CONFIG[migrationTier].label + ' pushed ' + (migrationDir.x > 0 ? 'east' : 'west') };
+
+  } else if (pick === 'extinction') {
+    activeCataclysm = { type: 'extinction', name: 'Mass Extinction', sub: 'only the most complex survive' };
+    cataclysmDuration = 15;
+    cataclysmTimer = 15;
+    let killed = 0;
+    // kill 60% of all organisms, biased toward low complexity
+    for (let tier = 0; tier < tiers.length; tier++) {
+      for (const o of tiers[tier]) {
+        if (!o.alive) continue;
+        const survivalChance = Math.min(0.8, o.complexity * 0.05); // complex = more likely to survive
+        if (Math.random() > survivalChance) { o.die(); killed++; }
+      }
+    }
+    // spawn massive inspiration fields — empty niches invite radiation
+    for (let i = 0; i < 5; i++) {
+      spawnInspirationField(rand(0, W), rand(0, H), Math.min(highestTier + 2, 7));
+    }
+    // boost mutation globally for recovery period
+    milestoneBuffs.mutation *= 2;
+    setTimeout(() => { milestoneBuffs.mutation /= 2; }, 20000);
+    // visual: screen-wide shockwave
+    spawnShockwave(W / 2, H / 2, 30);
+    spawnShockwave(W / 2, H / 2, 60);
+    spawnParticles(W / 2, H / 2, 0, 60, 3);
+    triggerNarrative('mass_extinction', `The great dying. ${killed} perish. But from the ashes, new forms will arise.`);
   }
 
   if (activeCataclysm) {
@@ -1610,6 +1638,10 @@ class Organism {
       }
       const inspiration = getInspirationAt(this.x, this.y);
       mutationRate += inspiration * 0.3;
+      // Adaptive radiation: organisms reproducing in a new quadrant get 2x mutation boost
+      if (this.nicheChangeFrame >= 0 && (gameTime * 60 - this.nicheChangeFrame) < 100) {
+        mutationRate *= 2;
+      }
       let childTraits = mutate(this.traits, mutationRate);
       // niche-biased mutation: environment shapes offspring
       if (Math.random() < 0.15) {
@@ -1671,7 +1703,10 @@ class Organism {
       this.vy += (dy / len) * urgency * dt;
       const catchRange = this.size + nearest.size;
       if (nd < catchRange) {
-        if (has(nearest.traits, 'armor') && Math.random() < has(nearest.traits, 'armor') * 0.12) {
+        // Niche predation modifier: TR quadrant reduces predation effectiveness
+        const preyNichePred = nichePredationMult(getQuadrant(nearest.x, nearest.y));
+        const armorBlockChance = has(nearest.traits, 'armor') * 0.12 + (1 - preyNichePred) * 0.3;
+        if (armorBlockChance > 0 && Math.random() < armorBlockChance) {
           spawnParticles(nearest.x, nearest.y, 50, 2, 0.8);
           // alarm call: signal-bearing prey warn nearby kin of predator
           if (has(nearest.traits, 'signal') > 0.3) {
@@ -1690,7 +1725,7 @@ class Organism {
           return;
         }
         const eff = 0.55 + has(this.traits, 'efficiency') * 0.08;
-        const _pG = nearest.energy * eff;
+        const _pG = nearest.energy * eff * preyNichePred;
         this.energy = Math.min(this.energy + _pG, this.maxEnergy);
         recordPredation(this.tier, nearest.tier, _pG, this.speciesTag);
         this.huntMemX = nearest.x; this.huntMemY = nearest.y;
@@ -3657,6 +3692,7 @@ function frame(time) {
   updateResilience(dt);
   checkDeathSpiral(dt);
   drawBackground(gameTime);
+  drawNicheZones();
   drawSeasonalTint();
   drawCataclysmEffects();
   drawEschatonBackground();
