@@ -1460,6 +1460,26 @@ class Organism {
       if (nearby > 0) this.energy += 0.015 * Math.min(nearby, 4) * has(this.traits, 'cooperate') * dt;
     }
 
+    // parasitism: steal energy from nearby higher-complexity organisms of same tier
+    if (has(this.traits, 'parasite') && this.energy < this.maxEnergy * 0.7) {
+      const parasiteStr = has(this.traits, 'parasite');
+      for (const host of tiers[this.tier]) {
+        if (host === this || !host.alive) continue;
+        if (host.complexity <= this.complexity) continue; // only parasitize the complex
+        if (dist2(this, host) < 30 + parasiteStr * 10) {
+          const drain = 0.03 * parasiteStr * dt;
+          const stolen = Math.min(drain, host.energy * 0.05);
+          host.energy -= stolen;
+          this.energy = Math.min(this.energy + stolen * 1.2, this.maxEnergy); // parasites are efficient
+          if (has(this.traits, 'mimic')) {
+            // mimicry makes parasite harder to detect — blend toward host hue
+            this.hue = this.hue * 0.99 + host.hue * 0.01;
+          }
+          break;
+        }
+      }
+    }
+
     if (has(this.traits, 'hive') && this.energy > this.maxEnergy * 0.6) {
       for (const o of tiers[this.tier]) {
         if (o !== this && o.alive && dist2(this, o) < 70 && o.energy < o.maxEnergy * 0.25) {
