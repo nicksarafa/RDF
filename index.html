@@ -1164,7 +1164,7 @@ class Organism {
       const simplicityPenalty = Math.max(0, 3 - complexity) * 0.5;
       drainMult += extinctionPulseIntensity * simplicityPenalty;
     }
-    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * (2 - getCurrentSeason().energyMult) * dt;
+    this.energy -= (cfg.baseDrain + traitCost(this.traits)) * tax * drainMult * seasonBlend.drainMult * dt;
     if (has(this.traits, 'regen')) this.energy += 0.04 * has(this.traits, 'regen') * dt;
     this.energy += (seasonBlend.energyMult - 1) * 0.03 * dt; // seasonal energy bonus/penalty
 
@@ -1369,18 +1369,27 @@ class Organism {
     const sameTier = tiers[this.tier];
     const inspiration = getInspirationAt(this.x, this.y);
     const mergeRange = 120 + this.tier * 30 + inspiration * 100;
-    for (const o of sameTier) {
-      if (o === this || !o.alive || o.mergePartner || o.mergeCooldown > 0) continue;
-      if (o.complexity < TIER_CONFIG[this.tier].mergeThresh) continue;
-      if (o.energy < o.maxEnergy * 0.8) continue;
-      const d = dist2(this, o);
-      if (d < mergeRange) {
-        this.mergePartner = o;
-        o.mergePartner = this;
-        this.mergeProgress = 0;
-        o.mergeProgress = 0;
-        return;
+    // Reproductive isolation: prefer same-species partners
+    let candidate = null;
+    for (let pass = 0; pass < 2 && !candidate; pass++) {
+      for (const o of sameTier) {
+        if (o === this || !o.alive || o.mergePartner || o.mergeCooldown > 0) continue;
+        if (o.complexity < TIER_CONFIG[this.tier].mergeThresh) continue;
+        if (o.energy < o.maxEnergy * 0.8) continue;
+        const d = dist2(this, o);
+        if (d >= mergeRange) continue;
+        if (pass === 0 && o.speciesTag !== this.speciesTag) continue;
+        if (pass === 1 && o.speciesTag === this.speciesTag) continue;
+        if (pass === 1 && Math.random() < 0.6) continue; // cross-species rejection
+        candidate = o;
+        break;
       }
+    }
+    if (candidate) {
+      this.mergePartner = candidate;
+      candidate.mergePartner = this;
+      this.mergeProgress = 0;
+      candidate.mergeProgress = 0;
     }
   }
 
@@ -1388,6 +1397,18 @@ class Organism {
     const newTier = this.tier + 1;
     if (newTier >= TIER_CONFIG.length) return;
 
+    // Cross-species merge: chance of hybrid vigor or failure
+    const crossSpecies = this.speciesTag !== partner.speciesTag;
+    if (crossSpecies) {
+      if (Math.random() < 0.15) {
+        // Merge fails - both organisms get cooldown
+        this.mergePartner = null; partner.mergePartner = null;
+        this.mergeProgress = 0; partner.mergeProgress = 0;
+        this.mergeCooldown = 12; partner.mergeCooldown = 12;
+        spawnParticles((this.x + partner.x) / 2, (this.y + partner.y) / 2, 0, 8, 0.6);
+        return;
+      }
+    }
     let newTraits = mergeTraits(this.traits, partner.traits);
     newTraits = applyComplexityMemory(newTier, newTraits);
     const mx = (this.x + partner.x) / 2;
@@ -1395,6 +1416,13 @@ class Organism {
 
     const mergeParentLineages = [this.lineageId, partner.lineageId];
     const evolved = new Organism(newTier, mx, my, newTraits, undefined, mergeParentLineages);
+    // Hybrid vigor: cross-species merges get +20% complexity bonus
+    if (crossSpecies && Math.random() < 0.3) {
+      const bonusTrait = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+      evolved.traits[bonusTrait] = (evolved.traits[bonusTrait] || 0) + 1;
+      evolved.maxEnergy = TIER_CONFIG[newTier].baseEnergy + calcComplexity(evolved.traits) * (5 + newTier * 3);
+      triggerNarrative('hybrid_vigor', 'Hybrid vigor. Different bloodlines forge something greater.');
+    }
     evolved.energy = evolved.maxEnergy * 0.7;
     evolved.mergeCooldown = 8;
     tiers[newTier].push(evolved);
@@ -1703,6 +1731,16 @@ class Organism {
     }
 
     ctx.restore();
+
+    // Species-specific color tint
+    const spHue = speciesColor(this.speciesTag);
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, s * 1.4, 0, Math.PI * 2);
+    const sg = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, s * 1.4);
+    sg.addColorStop(0, `hsla(${spHue}, 60%, 60%, ${alpha * 0.1})`);
+    sg.addColorStop(1, `hsla(${spHue}, 60%, 60%, 0)`);
+    ctx.fillStyle = sg;
+    ctx.fill();
 
     if (has(this.traits, 'biolum')) {
       ctx.beginPath();
@@ -2047,6 +2085,20 @@ function updateStats(dt) {
   }
   if (oldestId < Infinity) {
     parts.push('<span style="color:rgba(255,255,255,0.2)">oldest: #' + oldestId + '</span>');
+  }
+
+  // species count
+  const sc = getSpeciesCount();
+  if (sc > 0) {
+    let domSpeciesTag = 0, domSpeciesCount = 0, domSpeciesName = '';
+    for (const [tag, info] of speciesRegistry) {
+      if (info.count > domSpeciesCount) { domSpeciesCount = info.count; domSpeciesTag = tag; domSpeciesName = info.name; }
+    }
+    parts.push('<span style="color:rgba(255,255,255,0.25)">' + sc + ' species</span>');
+    if (domSpeciesName) {
+      const spHue = speciesColor(domSpeciesTag);
+      parts.push('<span style="color:hsla(' + spHue + ',40%,55%,0.35)">' + domSpeciesName + ' (' + domSpeciesCount + ')</span>');
+    }
   }
 
   // season indicator
