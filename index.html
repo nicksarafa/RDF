@@ -438,12 +438,12 @@ function drawParticles() {
 
 // ── TIER VISUAL CONFIG ───────────────────────────
 const TIER_CONFIG = [
-  { hueRange: [100, 160], baseSize: 2.5,  maxPop: 400, label: 'molecules',    baseDrain: 0.02,  baseEnergy: 20,  mergeThresh: 2.5 },
-  { hueRange: [150, 200], baseSize: 4,    maxPop: 160, label: 'protocells',   baseDrain: 0.10,  baseEnergy: 50,  mergeThresh: 4 },
-  { hueRange: [190, 240], baseSize: 6,    maxPop: 60,  label: 'eukaryotes',   baseDrain: 0.10,  baseEnergy: 80,  mergeThresh: 6 },
-  { hueRange: [30, 60],   baseSize: 9,    maxPop: 20,  label: 'multicellular',baseDrain: 0.09,  baseEnergy: 120, mergeThresh: 9 },
-  { hueRange: [0, 30],    baseSize: 13,   maxPop: 8,   label: 'eusocial',     baseDrain: 0.08,  baseEnergy: 180, mergeThresh: 13 },
-  { hueRange: [270, 310], baseSize: 18,   maxPop: 3,   label: 'linguistic',   baseDrain: 0.07,  baseEnergy: 260, mergeThresh: 18 },
+  { hueRange: [100, 160], baseSize: 2.5,  maxPop: 400, label: 'molecules',    baseDrain: 0.02,  baseEnergy: 20,  mergeThresh: 2.0 },
+  { hueRange: [150, 200], baseSize: 4,    maxPop: 160, label: 'protocells',   baseDrain: 0.10,  baseEnergy: 50,  mergeThresh: 3.0 },
+  { hueRange: [190, 240], baseSize: 6,    maxPop: 60,  label: 'eukaryotes',   baseDrain: 0.10,  baseEnergy: 80,  mergeThresh: 5.0 },
+  { hueRange: [30, 60],   baseSize: 9,    maxPop: 20,  label: 'multicellular',baseDrain: 0.09,  baseEnergy: 120, mergeThresh: 7.0 },
+  { hueRange: [0, 30],    baseSize: 13,   maxPop: 8,   label: 'eusocial',     baseDrain: 0.08,  baseEnergy: 180, mergeThresh: 10.0 },
+  { hueRange: [270, 310], baseSize: 18,   maxPop: 3,   label: 'linguistic',   baseDrain: 0.07,  baseEnergy: 260, mergeThresh: 14.0 },
   { hueRange: [40, 50],   baseSize: 25,   maxPop: 1,   label: 'singular',     baseDrain: 0.05,  baseEnergy: 400, mergeThresh: 99 },
   { hueRange: [0, 360],   baseSize: 35,   maxPop: 1,   label: '\u221E',       baseDrain: 0.03,  baseEnergy: 999, mergeThresh: 999 },
 ];
@@ -686,7 +686,8 @@ class Organism {
 
   seekMerge() {
     const sameTier = tiers[this.tier];
-    const mergeRange = 120 + this.tier * 30;
+    const inspiration = getInspirationAt(this.x, this.y);
+    const mergeRange = 120 + this.tier * 30 + inspiration * 100;
     for (const o of sameTier) {
       if (o === this || !o.alive || o.mergePartner || o.mergeCooldown > 0) continue;
       if (o.complexity < TIER_CONFIG[this.tier].mergeThresh) continue;
@@ -1068,9 +1069,11 @@ function drawMergeAnticipation() {
 function seed() {
   for (let i = 0; i < 200; i++) {
     const traits = {};
-    const t = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
-    traits[t] = 1;
-    if (Math.random() < 0.3) traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
+    const traitCount = 2 + (Math.random() < 0.5 ? 1 : 0); // 2-3 random traits
+    for (let j = 0; j < traitCount; j++) {
+      const t = TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0];
+      traits[t] = (traits[t] || 0) + 1;
+    }
     tiers[0].push(new Organism(0, rand(0, W), rand(0, H), traits));
   }
 }
@@ -1385,6 +1388,75 @@ function drawExtinctionPulse() {
   }
 }
 
+// ── CULTURAL TRANSMISSION (Tier 5+) ──────────────
+let culturalTransmissionTimer = 0;
+
+function updateCulturalTransmission(dt) {
+  culturalTransmissionTimer += dt * 0.02; // convert to ~seconds
+  if (culturalTransmissionTimer < 5) return;
+  culturalTransmissionTimer = 0;
+
+  for (let tier = 5; tier < tiers.length; tier++) {
+    for (const broadcaster of tiers[tier]) {
+      if (!broadcaster.alive) continue;
+      // Find nearest lower-tier organism within 100px
+      let nearest = null, nearestDist = 100;
+      for (let lowerTier = 0; lowerTier < tier; lowerTier++) {
+        for (const target of tiers[lowerTier]) {
+          if (!target.alive) continue;
+          const d = dist2(broadcaster, target);
+          if (d < nearestDist) { nearestDist = d; nearest = target; }
+        }
+      }
+      if (nearest) {
+        // Boost a random trait by 1 on the target
+        const traitKeys = Object.keys(broadcaster.traits);
+        if (traitKeys.length > 0) {
+          const key = traitKeys[Math.random() * traitKeys.length | 0];
+          nearest.traits[key] = (nearest.traits[key] || 0) + 1;
+          // Small visual feedback
+          spawnParticles(nearest.x, nearest.y, broadcaster.hue, 3, 0.5);
+        }
+      }
+    }
+  }
+}
+
+// ── EXTINCTION RECOVERY (Auto-seed) ─────────────
+const tierExtinctionTime = {};
+
+function updateExtinctionRecovery(dt) {
+  const dtSec = dt * 0.02; // approximate seconds
+  for (let tier = 1; tier <= highestTier; tier++) {
+    if (!achieved.has(tier)) continue;
+    if (tiers[tier].length === 0) {
+      tierExtinctionTime[tier] = (tierExtinctionTime[tier] || 0) + dtSec;
+      if (tierExtinctionTime[tier] > 20) {
+        tierExtinctionTime[tier] = 0;
+        // Auto-spawn 2 organisms of that tier with remembered traits
+        const mem = complexityMemory[tier];
+        for (let i = 0; i < 2; i++) {
+          let traits;
+          if (mem && mem.bestTraits) {
+            traits = mutate({ ...mem.bestTraits }, 0.15);
+          } else {
+            traits = {};
+            for (let j = 0; j <= tier; j++) {
+              traits[TRAIT_NAMES[Math.random() * TRAIT_NAMES.length | 0]] = 1;
+            }
+          }
+          const o = new Organism(tier, rand(W * 0.2, W * 0.8), rand(H * 0.2, H * 0.8), traits);
+          o.energy = o.maxEnergy * 0.8;
+          tiers[tier].push(o);
+        }
+        spawnInspirationField(W / 2, H / 2, tier);
+      }
+    } else {
+      tierExtinctionTime[tier] = 0;
+    }
+  }
+}
+
 // ── MAIN LOOP ────────────────────────────────────
 let lastTime = 0;
 function frame(time) {
@@ -1401,6 +1473,8 @@ function frame(time) {
   updateFlow(gameTime);
   updateExtinctionPulse(dt);
   updateInspirationFields(dt);
+  updateCulturalTransmission(dt);
+  updateExtinctionRecovery(dt);
   drawBackground(gameTime);
   drawExtinctionPulse();
   drawInspirationFields();
